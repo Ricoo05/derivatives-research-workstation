@@ -37,7 +37,12 @@ def accept(page, url, screenshots):
     expect(page.locator(".js-plotly-plot").first).to_be_visible(timeout=20000)
 
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
-    assert initial["mc"]["low"] < initial["analytical"] < initial["mc"]["high"]
+    # A valid 95% interval can miss the true price. Check its construction
+    # separately from a five-standard-error statistical regression threshold.
+    estimate = initial["mc"]
+    assert estimate["se"] > 0
+    assert abs(estimate["high"] - estimate["low"] - 3.92*estimate["se"]) < 1e-10
+    assert abs(estimate["value"] - initial["analytical"]) < 5*estimate["se"]
     assert abs(initial["pde"] - initial["analytical"]) < .01
     page.get_by_label("Strike (USD)").fill("105")
     with page.expect_response("**/api/run") as changed:
@@ -49,6 +54,7 @@ def accept(page, url, screenshots):
 
     result = navigation("Calibration studio", "calibration", "Heston parameter fit")["result"]
     assert result["success"] and result["rmse"] < 1e-5
+    assert result["evaluations"] > 1 and result["rank"] == 5
     capture(page, screenshots / "calibration.png")
     navigation("Volatility laboratory", "surface", "Implied volatility surface")
     page.get_by_label("Maturity").select_option("1")

@@ -6,14 +6,14 @@ from finos_core.heston import surface,calibrate
 from finos_core.processes import paths
 from finos_core.pde import european_pde
 from finos_core.risk import risk,hedge
-from .schemas import Settings
+from .schemas import Settings,HestonParameters
 
 def grid(s):
     return s*np.linspace(.82,1.18,13),[.25,.5,.75,1.,1.5,2.]
 
 @lru_cache
 def snapshot():
-    c=Settings()
+    c=Settings(calibration_initial=HestonParameters(kappa=1.5,theta=.06,xi=.4,rho=-.4,v0=.035))
     strikes,tenors=grid(c.spot)
     observations=surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     return dict(id=c.snapshot,provenance="Synthetic simulation data",currency="USD",
@@ -40,7 +40,8 @@ def execute(module,c):
         data=snapshot()
         base=data["settings"]
         chain=data["chain"]
-        return calibrate(base["spot"],chain["strikes"],chain["tenors"],base["rate"],base["dividend"],chain["prices"],c.heston)
+        initial=(c.calibration_initial or c).heston
+        return calibrate(base["spot"],chain["strikes"],chain["tenors"],base["rate"],base["dividend"],chain["prices"],initial)
     if module in ("risk","scenario"):
         rng=np.random.default_rng(c.seed)
         # Physical log-return scenarios: zero mean log return, constant annual physical volatility.

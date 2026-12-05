@@ -4,12 +4,15 @@ The Windows checkpoint used Python 3.13.2, NumPy 2.5.5, and Microsoft Edge 158.0
 
 ## Mathematical and API tests
 
-34 Python tests passed and 21 QuantLib-dependent cases were skipped. Python core statement coverage was 93%. Coverage excludes the C++ implementation. The exact commands appear in the project README.
+At the 0.1.1 checkpoint, 46 Python tests passed and 21 QuantLib-dependent cases were skipped. Python core statement coverage was 93%. Coverage excludes the C++ implementation. The exact commands appear in the project README.
 
 | Check | Evidence and tolerance |
 | --- | --- |
 | European calls and puts | Six prices agreed with direct integration of the discounted terminal payoff within USD 2e-12 |
 | Heston Fourier price | Matched the published cached value of 0.0404774515 within 1e-8 under the same model parameters and Actual/Actual ISDA year fraction |
+| Independent Heston calculation | Twelve calls compared against independently integrated Riccati ODEs and cosine-series put payoffs with parity. The maximum absolute difference was 1.87e-11 USD |
+| Calibration holdout | Fit five parameters from a displaced initial guess on 12 independent synthetic quotes. Three new strikes at a withheld maturity had absolute pricing errors below 2.82e-12 USD |
+| Implied volatility in the tails | Newton, Brent and bisection recovered 0.35 to within 1e-11 for both a call and a put worth less than 1e-17 USD |
 | European PDE refinement | Errors decreased at 80, 160 and 320 spatial steps. The tested 320-step error was below USD 0.004 |
 | Greeks and cash digital | Central finite differences agreed within the test tolerances for delta, gamma, vega, rho, theta and the digital strike derivative |
 | Variance and paths | Seeded GBM and Heston tests checked the simulated mean within five estimated standard errors and nonnegative reported variance |
@@ -24,4 +27,4 @@ The local Edge run verified the synthetic snapshot, creation of a European optio
 
 ## Benchmark checkpoint
 
-Five measured repetitions after one warm-up on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.751 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 72.855 ms median. The 78-quote Heston calibration measured a 91.213 ms median. These are local NumPy and SciPy measurements. Native scaling, memory profiling and sanitizer execution await a compatible environment. See the [raw samples](../benchmarks/results.json).
+Five measured repetitions after one warm-up on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.074 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 78.293 ms median. The 78-quote Heston calibration measured an 86.363 ms median. These are local NumPy and SciPy measurements. Native scaling, memory profiling and sanitizer execution await a compatible environment. See the [raw samples](../benchmarks/results.json).

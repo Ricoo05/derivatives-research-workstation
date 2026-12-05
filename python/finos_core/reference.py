@@ -1,6 +1,6 @@
 """Portable NumPy reference engine. Same units and call signatures as the C++ engine."""
 from dataclasses import dataclass
-from math import erfc,exp,isfinite,log,sqrt
+from math import erf,erfc,exp,isfinite,log,sqrt
 import numpy as np
 
 @dataclass(frozen=True)
@@ -18,18 +18,25 @@ class Contract:
 
 def _cdf(x): return .5*erfc(-x/sqrt(2))
 
+def _log_ratio(a,b):
+    ratio=a/b
+    return log(ratio) if 0<ratio<float("inf") else log(a)-log(b)
+
 def price(c):
     a,b=c.spot*exp(-c.dividend*c.years),c.strike*exp(-c.rate*c.years)
+    if not (0<a<float("inf") and 0<b<float("inf")):
+        raise ValueError("Discounted inputs outside representable range")
     w=c.vol*sqrt(c.years)
     intrinsic=max(0.,a-b if c.call else b-a)
     if w==0: return intrinsic
-    d=log(a/b)/w+w/2
+    if a==b: return a*erf(w/sqrt(8))
+    d=_log_ratio(a,b)/w+w/2
     extrinsic=a*_cdf(d)-b*_cdf(d-w) if a<=b else b*_cdf(w-d)-a*_cdf(-d)
     return intrinsic+max(0.,extrinsic)
 
 def digital(c):
     w=c.vol*sqrt(c.years)
-    m=log(c.spot/c.strike)+(c.rate-c.dividend)*c.years
+    m=_log_ratio(c.spot,c.strike)+(c.rate-c.dividend)*c.years
     sign=1 if c.call else -1
     return exp(-c.rate*c.years)*(_cdf(sign*(m/w-w/2)) if w else float(sign*m>0))
 

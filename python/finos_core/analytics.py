@@ -6,6 +6,8 @@ from scipy.special import ndtr
 from . import Contract, price
 
 def implied_vol(target, s, k, t, r, q, call=True, method="brent"):
+    if method not in ("brent", "bisection", "newton"):
+        raise ValueError("Unknown inversion method")
     if t <= 0 or min(s,k) <= 0 or not np.isfinite([target,s,k,t,r,q]).all():
         raise ValueError("Finite inputs, positive maturity, spot and strike required")
     a,b = s*exp(-q*t), k*exp(-r*t)
@@ -14,8 +16,10 @@ def implied_vol(target, s, k, t, r, q, call=True, method="brent"):
         raise ValueError("Price outside finite implied-volatility bounds")
     if target == lower:
         return 0.
+    # Invert the time value on the out-of-the-money side of put-call parity.
+    premium = target - lower
     def error(v):
-        return price(Contract(s,k,t,r,q,v,call))-target
+        return price(Contract(s,k,t,r,q,v,a <= b))-premium
     hi=1.
     while error(hi)<0:
         hi *= 2
@@ -23,16 +27,16 @@ def implied_vol(target, s, k, t, r, q, call=True, method="brent"):
         lo,vol=0.,min(.2,hi/2)
         for _ in range(80):
             diff=error(vol)
-            if abs(diff)<1e-13*max(1.,target):
+            if diff == 0:
                 return vol
             if diff>0: hi=vol
             else: lo=vol
             d1=(log(s/k)+(r-q+.5*vol**2)*t)/(vol*sqrt(t))
             vega=a*sqrt(t/(2*pi))*exp(-.5*d1**2)
-            step=vol-diff/vega if vega>1e-14 else lo
+            if hi-lo <= 1e-13:
+                return (lo+hi)/2
+            step=vol-diff/vega if vega>0 and abs(diff)<vega*(hi-lo) else lo
             vol=step if lo<step<hi else (lo+hi)/2
-    if method not in ("brent","bisection","newton"):
-        raise ValueError("Unknown inversion method")
     return (bisect if method=="bisection" else brentq)(error,0,hi,xtol=1e-13)
 
 def greeks(s,k,t,r,q,v,call=True):

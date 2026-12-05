@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,type Module,type Settings,type Result} from './types';
+import {api,names,num,type Module,type HestonInitial,type Settings,type Result} from './types';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -11,7 +11,7 @@ type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
 const letters=['⌁','ƒ','▦','≋','Σ','↘','Δ','▤','▥','§'];
-type NumericKey={ [K in keyof Settings]:Settings[K] extends number?K:never }[keyof Settings];
+type NumericKey={ [K in keyof Settings]-?:Settings[K] extends number?K:never }[keyof Settings];
 const fields:Partial<Record<NumericKey,string>>={spot:'Spot (USD)',strike:'Strike (USD)',years:'Maturity (years)',rate:'Risk-free rate',dividend:'Dividend yield',vol:'BSM volatility',kappa:'Mean reversion κ',theta:'Long-run variance θ',xi:'Vol of vol ξ',rho:'Correlation ρ',v0:'Initial variance v₀',seed:'Random seed',steps:'Time steps',paths:'Pricing paths',confidence:'Confidence level',physical_vol:'Scenario volatility',days:'Horizon (days)',shock:'Spot shock',vol_shock:'Volatility shock',costs:'Costs (bp)'};
 const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
@@ -60,14 +60,23 @@ function App(){
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
  {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}><option>Heston</option><option>GBM</option></select></label>}
  {['workbench','pricing','hedging'].includes(page)&&<label>European option<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
- {controls[page as Module].map(k=><label key={k}>{fields[k]}<input required aria-label={fields[k]} type="number" step="any" value={Number.isFinite(settings[k])?settings[k]:''} onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
+ {page==='calibration'&&<h3>Initial parameter guess</h3>}
+ {controls[page as Module].map(k=>{
+   const initial=page==='calibration'?settings.calibration_initial:null;
+   const value=initial?initial[k as keyof HestonInitial]:settings[k];
+   return <label key={k}>{fields[k]}<input required aria-label={fields[k]} type="number" step="any"
+     value={Number.isFinite(value)?value:''} onChange={e=>{
+       if(initial)set('calibration_initial',{...initial,[k]:e.target.valueAsNumber});
+       else set(k,e.target.valueAsNumber);
+     }}/></label>
+ })}
  {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
  <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?'Fit Heston model':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}><table><thead><tr><th>Workload</th><th>Size</th><th>Median runtime (ms)</th></tr></thead><tbody>{bench.rows.map((r,i)=><tr key={i}><td>{r.workload}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td></tr>)}</tbody></table></Panel>}
  {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>European exercise, flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices use the same Black–Scholes–Merton contract. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
- </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?'Seed '+current.spec.settings.seed+'　·　'+num(current.seconds*1000,1)+' ms':''}</span><span>FINOS Core 0.1.0</span></footer>
+ </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?'Seed '+current.spec.settings.seed+'　·　'+num(current.seconds*1000,1)+' ms':''}</span><span>FINOS Core {bundle?.version}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

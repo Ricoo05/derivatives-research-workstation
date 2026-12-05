@@ -1,12 +1,13 @@
 export type Module = 'workbench'|'pricing'|'surface'|'calibration'|'risk'|'scenario'|'hedging';
 export const names:Record<Module,string>={workbench:'Research workbench',pricing:'Pricing laboratory',surface:'Volatility laboratory',calibration:'Calibration studio',risk:'Portfolio risk',scenario:'Scenario analysis',hedging:'Hedging laboratory'};
 export interface Position {strike:number;years:number;quantity:number;call:boolean}
-export interface Settings {snapshot:string;model:'Heston'|'GBM';spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
-export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number>}
+export type HestonInitial = Record<'kappa'|'theta'|'xi'|'rho'|'v0',number>;
+export interface Settings {calibration_initial?:HestonInitial|null;snapshot:string;model:'Heston'|'GBM';spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
 export interface Workbench {times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
-export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number;residuals:number[][]}
+export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
 export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|Surface|Calibration|Risk|Hedge}
