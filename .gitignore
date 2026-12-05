@@ -1,0 +1,15 @@
+.venv/
+node_modules/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyd
+*.so
+*.db*
+.pytest_cache/
+.coverage*
+.env
+.playwright/
+*.log
+.ipynb_checkpoints/
