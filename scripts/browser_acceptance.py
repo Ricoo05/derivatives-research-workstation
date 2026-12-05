@@ -1,0 +1,140 @@
+"""Run from the repository root against the built frontend and live backend."""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def capture(page, path):
+    # Place the status bar after the content in the full-page evidence.
+    page.screenshot(path=path, full_page=True,
+                    style=".app { padding-bottom: 0 } footer { position: static }")
+
+
+def accept(page, url, screenshots):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    def navigation(name, module, heading):
+        with page.expect_response(lambda r: r.url.endswith("/api/run") and r.request.post_data_json["module"] == module) as response:
+            page.get_by_role("navigation").get_by_role("button", name=name, exact=True).click()
+        payload = response.value.json()
+        assert response.value.ok, payload
+        expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+        return payload
+
+    with page.expect_response("**/api/snapshot") as market:
+        page.goto(url)
+    assert market.value.json()["id"] == "SYN-EQ-01"
+    expect(page.get_by_text("Synthetic simulation data", exact=False)).to_be_visible()
+    expect(page.locator(".js-plotly-plot").first).to_be_visible(timeout=20000)
+
+    initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
+    assert initial["mc"]["low"] < initial["analytical"] < initial["mc"]["high"]
+    assert abs(initial["pde"] - initial["analytical"]) < .01
+    page.get_by_label("Strike (USD)").fill("105")
+    with page.expect_response("**/api/run") as changed:
+        page.get_by_role("button", name="Run calculation").click()
+    new = changed.value.json()
+    assert new["result"]["analytical"] < initial["analytical"]
+    expect(page.get_by_text(f'{new["result"]["analytical"]:.4f}', exact=True)).to_be_visible()
+    capture(page, screenshots / "pricing.png")
+
+    result = navigation("Calibration studio", "calibration", "Heston parameter fit")["result"]
+    assert result["success"] and result["rmse"] < 1e-5
+    capture(page, screenshots / "calibration.png")
+    navigation("Volatility laboratory", "surface", "Implied volatility surface")
+    page.get_by_label("Maturity").select_option("1")
+    expect(page.get_by_role("heading", name="Smile cross-section")).to_be_visible()
+    expect(page.locator(".gl-container canvas").first).to_be_visible(timeout=20000)
+    capture(page, screenshots / "volatility.png")
+
+    navigation("Portfolio risk", "risk", "Portfolio exposures")
+    page.get_by_role("button", name="Add position").click()
+    with page.expect_response("**/api/run") as risk:
+        page.get_by_role("button", name="Run calculation").click()
+    result = risk.value.json()["result"]
+    assert len(result["rows"]) == 3 and result["es"] >= result["var"]
+    expect(page.get_by_text("Expected shortfall", exact=True)).to_be_visible()
+    capture(page, screenshots / "portfolio.png")
+    stress = navigation("Scenario analysis", "scenario", "Hypothetical stress revaluation")["result"]
+    assert abs(sum(stress["impact"])-stress["scenario_pnl"]) < 1e-9
+    capture(page, screenshots / "scenario.png")
+    hedge = navigation("Hedging laboratory", "hedging", "Hedge cash account")
+    assert hedge["result"]["rms"] > 0 and hedge["result"]["trace"][-1][3] == 0
+    capture(page, screenshots / "hedging.png")
+
+    with page.expect_response("**/api/experiments") as saved:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved.value.status == 201
+    uid = saved.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/experiments/" + uid) as restored, page.expect_response("**/api/run") as replay:
+        page.get_by_role("button", name="Reload and reproduce").click()
+    assert restored.value.json()["result"] == replay.value.json()["result"] == hedge["result"]
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download.value.path().read_text(encoding="utf8"))["result"] == hedge["result"]
+    page.get_by_role("button", name="Hide inspector").click()
+    page.get_by_role("button", name="Save layout").click()
+    page.reload()
+    expect(page.get_by_role("heading", name="Hedging laboratory")).to_be_visible()
+    expect(page.get_by_role("button", name="Show inspector")).to_be_visible()
+    page.keyboard.press("Control+k")
+    expect(page.get_by_role("dialog", name="Command palette")).to_be_visible()
+    page.keyboard.press("Escape")
+    assert not errors, errors
+
+
+def main():
+    root = Path.cwd()
+    screenshots = root / "docs" / "screenshots"
+    screenshots.mkdir(exist_ok=True, parents=True)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    with tempfile.TemporaryDirectory(prefix="finos-browser-") as temp:
+        env = dict(os.environ, FINOS_DB=str(Path(temp) / "research.db"))
+        child = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app:app", "--host",
+                                  "127.0.0.1", "--port", str(port), "--log-level", "warning"], env=env)
+        try:
+            for _ in range(100):
+                try:
+                    with urlopen(url + "/api/health", timeout=1):
+                        break
+                except URLError:
+                    if child.poll() is not None:
+                        raise RuntimeError("Backend exited during startup")
+                    time.sleep(.1)
+            else:
+                raise RuntimeError("Backend did not become ready")
+            with sync_playwright() as playwright:
+                channel = os.environ.get("FINOS_BROWSER_CHANNEL")
+                browser = playwright.chromium.launch(channel=channel, args=["--enable-unsafe-swiftshader"])
+                page = browser.new_page(viewport={"width":1440,"height":900})
+                accept(page, url, screenshots)
+                for width,height in [(1920,1080),(1440,900),(1366,768),(820,1180),(390,844)]:
+                    page = browser.new_page(viewport={"width":width,"height":height})
+                    page.goto(url)
+                    expect(page.get_by_role("heading", name="Heston stochastic paths")).to_be_visible(timeout=20000)
+                    expect(page.locator(".js-plotly-plot").first).to_be_visible(timeout=20000)
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                    capture(page, screenshots / f"workbench-{width}x{height}.png")
+                    page.close()
+                browser.close()
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+    print("Browser acceptance passed, including five viewport sizes")
+
+
+if __name__ == "__main__":
+    main()

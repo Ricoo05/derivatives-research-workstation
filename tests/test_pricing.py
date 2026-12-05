@@ -1,9 +1,12 @@
 from math import exp,sqrt
+import os
 import numpy as np
 import pytest
 try:
     import QuantLib as ql
 except ImportError:
+    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+        raise
     ql = None
 from finos_core import Contract,price,monte_carlo,digital
 from finos_core.analytics import implied_vol,greeks

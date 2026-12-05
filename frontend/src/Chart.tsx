@@ -1,0 +1,24 @@
+import {useEffect,useRef,useState} from 'react';
+import plotUrl from 'plotly.js-dist-min/plotly.min.js?url';
+export type Trace=Record<string,unknown>;
+type Point={x:number;y:number;z?:number};
+type PlotElement=HTMLDivElement & {on:(event:string,fn:(e:{points:Point[]})=>void)=>void;removeAllListeners:(event:string)=>void};
+declare global {interface Window {Plotly:{react:(el:HTMLElement,data:Trace[],layout:Trace,config:Trace)=>Promise<void>;purge:(el:HTMLElement)=>void;Plots:{resize:(el:HTMLElement)=>void}}}}
+let loading:Promise<void>|undefined;
+function library(){return loading??=new Promise<void>((resolve,reject)=>{const script=document.createElement('script');script.src=plotUrl;script.onload=()=>resolve();script.onerror=()=>reject(Error('Chart library failed to load'));document.head.append(script)})}
+const axis={gridcolor:'#28323e',zerolinecolor:'#35414e',tickfont:{size:10,color:'#abb7c8'},automargin:true};
+export const line=(x:number[],y:number[],name:string,color='#84a9ef'):Trace=>({x,y,name,type:'scatter',mode:'lines',line:{color,width:1.7}});
+export function Chart({data,x='',y='',surface=false,onSelect,height=240}:{data:Trace[];x?:string;y?:string;surface?:boolean;onSelect?:(p:Point)=>void;height?:number}){
+ const ref=useRef<PlotElement>(null);const [error,setError]=useState('');
+ useEffect(()=>{const el=ref.current!;let active=true;let observer:ResizeObserver|undefined;
+ library().then(async()=>{if(!active)return;
+ const layout={autosize:true,margin:{l:surface?8:44,r:15,t:10,b:surface?8:35},paper_bgcolor:'#151c24',plot_bgcolor:'#151c24',font:{family:'Inter, sans-serif',size:10,color:'#b8c5d4'},showlegend:false,hovermode:surface?'closest':'x',
+ xaxis:{...axis,title:{text:x,font:{size:10}}},yaxis:{...axis,title:{text:y,font:{size:10}}},scene:{xaxis:{...axis,title:{text:'Strike'}},yaxis:{...axis,title:{text:'Years'}},zaxis:{...axis,title:{text:'IV %'}},camera:{eye:{x:1.55,y:-1.65,z:1.05}},aspectratio:{x:1.35,y:1,z:.65}},uirevision:'finos'};
+ await window.Plotly.react(el,data,layout,{responsive:true,displaylogo:false,scrollZoom:false,modeBarButtonsToRemove:['lasso2d','select2d','sendDataToCloud']});
+ if(!active)return;
+ if(onSelect)el.on('plotly_click',e=>{if(e.points.length)onSelect(e.points[0])});
+ observer=new ResizeObserver(()=>window.Plotly.Plots.resize(el));observer.observe(el);
+ }).catch(e=>{if(active)setError(String(e))});return()=>{active=false;observer?.disconnect();if(window.Plotly){el.removeAllListeners?.('plotly_click');window.Plotly.purge(el)}}
+ },[data,x,y,surface,onSelect]);
+ return <div role="group" aria-label={y||'Volatility figure'} style={{height,minWidth:0}} ref={ref}>{error}</div>
+}

@@ -1,0 +1,53 @@
+# FINOS Core
+
+FINOS Core is a local quantitative research workstation for stochastic derivatives valuation, calibration and portfolio risk. The reference snapshot contains synthetic equity options with flat rates and continuous dividend yield. This is an independent project with no institutional affiliation.
+
+![Local research workbench running in Edge](docs/screenshots/workbench-1440x900.png)
+
+## Run locally
+
+Install Python 3.13, Node.js 24, npm and a C++20 compiler. From the repository root:
+
+```text
+python -m pip install -e . -r requirements-dev.txt
+npm ci --prefix frontend
+npm run build --prefix frontend
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+Open [the workstation](http://127.0.0.1:8000) or [the API schema](http://127.0.0.1:8000/docs). The workspace stores experiments in SQLite under `.local`. On Windows machines with application restrictions on native tooling, use `npm run build:portable --prefix frontend`. To explicitly select the NumPy pricing backend, set `FINOS_ENGINE=numpy`. Set `FINOS_ENGINE=native` to require the compiled backend.
+
+## Examine a European option
+
+```python
+from finos_core import Contract, ENGINE, monte_carlo, price
+
+contract = Contract(100, 100, 1, 0.05, 0, 0.2, True)
+estimate, standard_error = monte_carlo(contract, 100_000, 42, True, 4)
+print(ENGINE, price(contract), estimate, standard_error)
+```
+
+The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates GBM or full-truncation Heston paths. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk, stress and hedging use a single underlying and USD reporting.
+
+```mermaid
+flowchart LR
+  UI[React and Plotly] --> API[FastAPI]
+  API --> Workflows[Pricing, simulation and risk]
+  API --> Store[SQLite experiments]
+  Workflows --> Py[NumPy and SciPy]
+  Workflows --> CPP[C++20 via pybind11]
+```
+
+## Verification
+
+```text
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+python -m pytest --cov=finos_core
+python -m playwright install chromium
+python -m scripts.browser_acceptance
+python -m scripts.benchmark
+```
+
+The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Local validation results](docs/validation.md) · [Benchmark samples](benchmarks/results.json) · [Engineering progress](docs/engineering-progress.md)
