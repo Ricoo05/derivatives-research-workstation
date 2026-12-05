@@ -1,0 +1,44 @@
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+class StrictModel(BaseModel):
+    model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
+
+class Position(StrictModel):
+    strike:float=Field(gt=0,le=100000)
+    years:float=Field(gt=0,le=10)
+    call:bool=True
+    quantity:float=Field(ge=-1e6,le=1e6)
+
+class Settings(StrictModel):
+    snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
+    model:Literal["Heston","GBM"]="Heston"
+    spot:float=Field(100,ge=1,le=10000)
+    strike:float=Field(100,ge=1,le=10000)
+    years:float=Field(1,ge=.02,le=5)
+    rate:float=Field(.035,ge=-.1,le=.25)
+    dividend:float=Field(.012,ge=0,le=.2)
+    vol:float=Field(.2,ge=.01,le=1.)
+    call:bool=True
+    kappa:float=Field(2,ge=.1,le=8)
+    theta:float=Field(.04,ge=.005,le=.25)
+    xi:float=Field(.35,ge=.05,le=1.5)
+    rho:float=Field(-.65,ge=-.95,le=.95)
+    v0:float=Field(.05,ge=.005,le=.25)
+    seed:int=Field(42,ge=0,le=2147483647)
+    steps:int=Field(96,ge=8,le=512)
+    paths:int=Field(65536,ge=1024,le=1000000,multiple_of=2)
+    confidence:float=Field(.975,ge=.9,le=.995)
+    days:int=Field(1,ge=1,le=20)
+    physical_vol:float=Field(.24,ge=.01,le=1)
+    shock:float=Field(-.1,ge=-.85,le=1.)
+    vol_shock:float=Field(.06,ge=-.5,le=1)
+    costs:float=Field(2,ge=0,le=100)
+    positions:list[Position]=Field(default_factory=lambda:[Position(strike=100,years=1,quantity=10),Position(strike=95,years=.5,call=False,quantity=-6)],min_length=1,max_length=100)
+    @property
+    def heston(self): return (self.kappa,self.theta,self.xi,self.rho,self.v0)
+
+Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging"]
+class Run(StrictModel):
+    module:Module="workbench"
+    settings:Settings=Field(default_factory=Settings)

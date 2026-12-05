@@ -1,7 +1,10 @@
 from math import exp,sqrt
 import numpy as np
 import pytest
-import QuantLib as ql
+try:
+    import QuantLib as ql
+except ImportError:
+    ql = None
 from finos_core import Contract,price,monte_carlo,digital
 from finos_core.analytics import implied_vol,greeks
 from finos_core.heston import heston_calls,calibrate,surface
@@ -12,6 +15,7 @@ from finos_core.processes import paths
 @pytest.mark.parametrize("t",[.05,1,3])
 @pytest.mark.parametrize("call",[True,False])
 def test_black(k,t,call):
+    if ql is None: pytest.skip("QuantLib binary unavailable")
     typ=ql.Option.Call if call else ql.Option.Put
     reference=ql.blackFormula(typ,k,100*exp(.02*t),.23*sqrt(t),exp(-.03*t))
     result=price(Contract(100,k,t,.03,.01,.23,call))
@@ -20,7 +24,7 @@ def test_black(k,t,call):
 
 @pytest.mark.parametrize("method",["brent","newton","bisection"])
 def test_iv(method):
-    value=ql.blackFormula(ql.Option.Put,105,100*exp(.02),.31,exp(-.03))
+    value=price(Contract(100,105,1,.03,.01,.31,False))
     assert implied_vol(value,100,105,1,.03,.01,False,method)==pytest.approx(.31,abs=1e-11)
     with pytest.raises(ValueError): implied_vol(101,100,105,1,.03,.01)
 
@@ -51,6 +55,7 @@ def test_pde_convergence():
 PARAMS=(2,.04,.35,-.65,.05)
 @pytest.mark.parametrize("days",[90,365,730])
 def test_heston_reference(days):
+    if ql is None: pytest.skip("QuantLib binary unavailable")
     today=ql.Date(2,1,2024)
     ql.Settings.instance().evaluationDate=today
     def curve(rate): return ql.YieldTermStructureHandle(ql.FlatForward(today,rate,ql.Actual365Fixed()))
