@@ -51,3 +51,16 @@ python -m scripts.benchmark
 ```
 
 The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Local validation results](docs/validation.md) · [Benchmark samples](benchmarks/results.json) · [Engineering progress](docs/engineering-progress.md)
+
+## Reproduce the research
+
+The report covers convergence, variance reduction, independent Heston verification, calibration holdout, portfolio risk and benchmark results. It includes two generated figures and documents the synthetic design and the native validation status. [Research report PDF](research/reports/finos-core.pdf) · [Report source](research/reports/finos-core.md) · [Notebook sources](research/notebooks)
+
+```text
+python -m pip install -r research/requirements.txt
+python -m research.build_notebooks --execute
+python -m research.studies
+python -m research.render_report
+```
+
+Run those commands from the repository root. Select `FINOS_ENGINE=numpy` to reproduce the portable checkpoint. Use `FINOS_ENGINE=native` on a compatible runner to require C++ and execute the native performance comparison. Notebook sources have clean output cells. The execution command evaluates each one in a fresh local kernel. For interactive use, start Jupyter from the repository root with a kernel from the same environment.

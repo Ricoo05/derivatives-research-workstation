@@ -27,3 +27,9 @@ The mandatory core in section 53 takes priority. Secondary models, advanced inst
 - Added an independent Heston reference using a numerical Riccati ODE and Fourier cosine payoff expansion. Twelve comparison prices and a three-quote calibration holdout passed. The application starts calibration from a displaced initial guess and reports Jacobian rank and integration refinement error. Synthetic holdout recovery tests implementation consistency under the same model assumptions. Fit quality on observed option chains remains unmeasured.
 - Surface diagnostics now require sorted quote axes and mark the calendar check unavailable when the slices lack common forward moneyness. The portfolio engine still assumes one reporting currency, one equity factor and a fixed implied volatility for horizon revaluation.
 - The portable suite passed 46 cases, skipped 21 QuantLib cases, and measured 93% core Python statement coverage. The native artifacts rebuilt. Windows Application Control again blocked the locally compiled executable and extension. This machine has no installed WSL distribution or available Docker runtime. A compatible runner must still execute CTest, the native Python suite with QuantLib required, sanitizer jobs and native performance benchmarks.
+
+## Research delivery
+
+- Added and executed ten notebooks using the portable engine and fresh kernels. The native comparison notebook measured its NumPy baseline and reports native timings as pending when the C++ module is unavailable.
+- Generated convergence plots and a rolling synthetic VaR backtest. The backtest recorded 21 exceptions across 750 forecasts at 97.5% confidence. All forecasts use only prior shocks.
+- Compiled and inspected the four-page report. The Markdown source, compiled PDF and figures are under `research/reports`.

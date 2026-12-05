@@ -1,0 +1,20 @@
+# FINOS Core interview guide
+
+FINOS Core is a quantitative research workstation for European derivatives pricing, stochastic volatility calibration and portfolio risk. It connects a C++20 and Python numerical engine to a React interface and records reproducible experiment inputs and outputs.
+
+## Résumé bullets
+
+- Built a C++20 and Python derivatives engine with analytical pricing, antithetic Monte Carlo, finite differences and Heston calibration. Validated 12 Heston call prices against independent Riccati-ODE and Fourier-cosine calculations to within USD 1.87e-11 on the synthetic fixture.
+- Built a React and FastAPI workstation for pricing, calibration, 3D volatility, portfolio risk and hedging. Verified 14 end-to-end workflows against the local backend and checked five viewport sizes.
+- Developed a reproducible research suite with ten executed notebooks. Reduced at-the-money PDE error from USD 0.0379 to USD 0.000587 through grid refinement and measured a 13.074 ms median for one million antithetic terminal paths on the portable NumPy backend.
+
+## Technical walkthrough
+
+1. Open the pricing laboratory. Compare closed-form, Monte Carlo and PDE prices and change the strike. Explain why paired antithetic payoffs are the independent observations used for standard errors.
+2. Fit Heston in the calibration studio from the displaced initial guess. Explain the difference between local Jacobian rank and robustness on noisy observed quotes. Show the separate holdout pricing check.
+3. Open the risk panel and change a position. Explain the loss sign, the fixed-volatility horizon marking convention and the difference between VaR and expected shortfall.
+4. Open the research report and show the convergence figure. Identify the measured backend and state the status of native validation.
+
+The walkthrough demonstrates stochastic modelling, numerical integration, finite differences, variance reduction, calibration, model validation, risk measurement, deterministic experimentation and C++/Python integration.
+
+[Research report](../research/reports/finos-core.pdf) · [Local validation](validation.md)
