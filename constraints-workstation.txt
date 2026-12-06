@@ -1,0 +1,7 @@
+# Tested Python 3.13 workstation dependencies.
+fastapi==0.165.1
+numpy==2.5.5
+pydantic==2.14.4
+scipy==1.18.1
+starlette==1.10.0
+uvicorn==0.55.0

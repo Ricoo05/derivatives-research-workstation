@@ -48,3 +48,7 @@ Validated commit `c13e339` with 67 passing Python tests, including live QuantLib
 ## Workbench reference layout
 
 The default workspace follows the supplied FINOS Core concept with normalized stochastic paths, the volatility surface and Monte Carlo convergence next to the model inspector. The primary spot index starts at 100. Secondary valuation and distribution panels open on demand. The inspector displays the actual discretization used by the selected simulation.
+
+## Python release artifacts
+
+The source archive now carries the public C++ headers needed when a consumer compiles the extension. An isolated Python 3.13 build produced a source archive and compiled its Windows wheel from that archive. Testing the installed wheel with the portable engine passed 48 cases with 21 QuantLib skips. Windows Application Control blocked the native DLL at import time. The Linux CPython 3.13 dependency resolver accepted the workstation constraints. The changed GitHub workflow builds a wheel from the archive and installs it before the native suite. That workflow awaits a GitHub run.
