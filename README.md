@@ -41,6 +41,8 @@ put = american_pde(s=100, k=100, t=1, r=0.05, q=0, v=0.20, call=False)
 
 Turn on Longstaff–Schwartz in the pricing laboratory to compare the PDE with a simulated policy on equally spaced exercise dates. The lab saves the schedule, path counts, and seed with the experiment. Python users can call `finos_core.lsm.longstaff_schwartz` with the same market inputs. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
 
+Python users can also select `scheme="qe_m"` on `finos_core.processes.paths` or `terminal_paths` for martingale-corrected Heston quadratic-exponential simulation. [Variance moments and option price comparisons](docs/validation.md#heston-quadratic-exponential-simulation)
+
 ```mermaid
 flowchart LR
   UI[React and Plotly] --> API[FastAPI]

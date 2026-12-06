@@ -91,3 +91,23 @@ All four examples below have one year to expiry and 50 exercise intervals. Each 
 The first case compares to $4.478 in the finite-difference column of the original article. Independent changes to both random streams also move the estimates. For example, seeds 71 and 186 yielded $4.460948 and $4.467767 for the same put. [Published benchmark, Table 1](https://people.math.ethz.ch/~hjfurrer/teaching/LongstaffSchwartzAmericanOptionsLeastSquareMonteCarlo.pdf)
 
 Keeping seed 42, the training sample and the 50-date policy fixed, one million valuation paths for the $100 put returned $6.061528 with a standard error of $0.004771 and conditional interval of [$6.052177, $6.070879]. The aligned tree was $0.016960 higher. The continuous-exercise PDE was $6.088105 on its 800-interval grid. The larger simulation resolves sampling uncertainty more tightly and exposes the gap from approximating the optimal policy. Training stores one spot matrix, and valuation streams in batches of at most 32,768 paths. Run `python -m pytest tests/test_lsm.py` to reproduce the automated comparisons.
+
+## Heston quadratic-exponential simulation
+
+The QE-M scheme matches the first two conditional moments of the CIR variance process. It uses a shifted Gaussian square when the conditional variance divided by the squared conditional mean is at most 1.5. Above that threshold it uses an exponential mixture with a point mass at zero. The log-stock step uses equal integration weights on both variance endpoints and normalizes the conditional stock expectation to `spot × exp((rate − dividend) × dt)`. A grid is rejected if the required variance exponential moment does not exist. Zero vol of vol uses the exact integrated deterministic variance. [Andersen’s derivation](https://www.maths.univ-evry.fr/pages_perso/crepey/Finance/andersen%20vol%20sto.pdf)
+
+For a half-year step with 160,000 paths and seed 42, the standard variance case `(κ, θ, ξ, ρ, v₀) = (2, .04, .35, −.65, .05)` returned a mean of 0.043639 and a second central moment about the exact mean of 0.001213. The CIR targets were 0.043679 and 0.001202. The stress case `(.5, .04, 1, −.9, .04)` gave 0.039996 and 0.015589 versus 0.040000 and 0.015739. The stress case drew zero variance on 81.55% of paths at this step, consistent with the calculated mixture probability of 81.54%. The tests also exercise positive correlation, zero mean reversion, the deterministic and near-deterministic limits, and a grid where the exponential moment diverges.
+
+The one-year stress grid uses the same stress parameters, $100 spot and strike, 3% rate, 1% continuous dividend yield, 600,000 paths per run and seed 42. The characteristic-function reference was $5.883300 at order 448 and cutoff 750. To reduce sampling noise, the payoff adds `0.6 × (forward − terminal_spot)` before discounting. This control has zero expected value under the target stock martingale. Parentheses show one sampling standard error in USD.
+
+| Time steps | Full truncation estimate (SE) | QE-M estimate (SE) |
+| ---: | ---: | ---: |
+| 2 | 9.751415 (0.009738) | 5.778285 (0.008790) |
+| 4 | 9.026157 (0.010489) | 5.847605 (0.008777) |
+| 8 | 7.888504 (0.010335) | 5.866229 (0.008805) |
+| 16 | 6.974487 (0.009847) | 5.880101 (0.008859) |
+| 32 | 6.399332 (0.009363) | 5.873272 (0.008828) |
+
+At 16 steps, the absolute discrepancies from the transform were $1.091186 for full truncation and $0.003200 for QE-M. Those runs took 0.75 s and 1.65 s respectively on the local Windows workstation, measured once per configuration. At finer QE-M grids the differences are comparable to sampling error, so this run does not establish an empirical convergence order. Terminal simulation uses memory proportional to path count and is sampled by the same transitions as the full-history API.
+
+Run `python -m pytest tests/test_heston_qem.py` for the regression checks. They include the published QuantLib cached price and transform comparisons at three strikes across moderate, high-vol-of-vol and positive-correlation cases. [QuantLib Heston cached-price fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404)
