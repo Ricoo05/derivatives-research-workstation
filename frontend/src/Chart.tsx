@@ -13,7 +13,7 @@ export function Chart({data,x='',y='',surface=false,onSelect,height=240}:{data:T
  useEffect(()=>{const el=ref.current!;let active=true;let observer:ResizeObserver|undefined;
  library().then(async()=>{if(!active)return;
  const layout={autosize:true,margin:{l:surface?8:44,r:15,t:10,b:surface?8:35},paper_bgcolor:'#151c24',plot_bgcolor:'#151c24',font:{family:'Inter, sans-serif',size:10,color:'#b8c5d4'},showlegend:false,hovermode:surface?'closest':'x',
- xaxis:{...axis,title:{text:x,font:{size:10}}},yaxis:{...axis,title:{text:y,font:{size:10}}},scene:{xaxis:{...axis,title:{text:'Strike'}},yaxis:{...axis,title:{text:'Years'}},zaxis:{...axis,title:{text:'IV %'}},camera:{eye:{x:1.55,y:-1.65,z:1.05}},aspectratio:{x:1.35,y:1,z:.65}},uirevision:'finos'};
+ xaxis:{...axis,title:{text:x,font:{size:10}}},yaxis:{...axis,title:{text:y,font:{size:10}}},scene:{xaxis:{...axis,title:{text:'Strike'}},yaxis:{...axis,title:{text:'Years'}},zaxis:{...axis,nticks:5,title:{text:'IV %'}},camera:{eye:{x:1.34,y:-1.43,z:.91}},aspectratio:{x:1.35,y:1,z:.65}},uirevision:'finos'};
  await window.Plotly.react(el,data,layout,{responsive:true,displaylogo:false,scrollZoom:false,modeBarButtonsToRemove:['lasso2d','select2d','sendDataToCloud']});
  if(!active)return;
  if(onSelect)el.on('plotly_click',e=>{if(e.points.length)onSelect(e.points[0])});
