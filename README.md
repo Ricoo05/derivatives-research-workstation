@@ -39,7 +39,7 @@ from finos_core.pde import american_pde
 put = american_pde(s=100, k=100, t=1, r=0.05, q=0, v=0.20, call=False)
 ```
 
-For a simulation-based comparison, `finos_core.lsm.longstaff_schwartz` takes the same market inputs and fits a policy on scheduled exercise dates. It returns an independent holdout estimate, a conditional confidence interval when available, and diagnostics. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
+Turn on Longstaff–Schwartz in the pricing laboratory to compare the PDE with a simulated policy on equally spaced exercise dates. The lab saves the schedule, path counts, and seed with the experiment. Python users can call `finos_core.lsm.longstaff_schwartz` with the same market inputs. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
 
 ```mermaid
 flowchart LR

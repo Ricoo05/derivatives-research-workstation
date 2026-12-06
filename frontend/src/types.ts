@@ -2,7 +2,22 @@ export type Module = 'workbench'|'pricing'|'surface'|'calibration'|'risk'|'scena
 export const names:Record<Module,string>={workbench:'Research workbench',pricing:'Pricing laboratory',surface:'Volatility laboratory',calibration:'Calibration studio',risk:'Portfolio risk',scenario:'Scenario analysis',hedging:'Hedging laboratory'};
 export interface Position {strike:number;years:number;quantity:number;call:boolean}
 export type HestonInitial = Record<'kappa'|'theta'|'xi'|'rho'|'v0',number>;
-export interface Settings {calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM';spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface AmericanMonteCarlo {steps:number;training_paths:number;valuation_paths:number}
+export interface LSMEstimate {
+ value:number;
+ standard_error:number;
+ confidence_interval:[number,number]|null;
+ raw_standard_error:number;
+ training_paths:number;
+ valuation_paths:number;
+ exercise_steps:number;
+ fitted_dates:number;
+ early_exercise_fraction:number;
+ positive_payoffs:number;
+ control_coefficient:number;
+ method:'longstaff_schwartz'|'analytical'|'immediate_exercise'|'deterministic'|'expired';
+}
+export interface Settings {american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM';spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -10,6 +25,7 @@ export interface AmericanPricing {
  exercise_style:'american';
  method:'backward_euler_policy_iteration';
  value:number;
+ lsm?:LSMEstimate;
  european_reference:number;
  intrinsic:number;
  grid_refinement:{spatial_intervals:number;time_steps:number;value:number}[];

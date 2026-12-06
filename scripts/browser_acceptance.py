@@ -77,6 +77,18 @@ def accept(page, url, screenshots):
     expect(page.get_by_role("row", name="American PDE · backward Euler " + f'{american["value"]:.4f}')).to_be_visible()
     expect(page.get_by_role("heading", name="Grid refinement")).to_be_visible()
     expect(page.get_by_role("heading", name="Monte Carlo convergence")).to_be_hidden()
+    assert "lsm" not in american
+    page.get_by_role("combobox", name="Longstaff–Schwartz").select_option("on")
+    page.get_by_label("Exercise intervals").fill("40")
+    with page.expect_response("**/api/run") as comparison:
+        page.get_by_role("button", name="Run calculation").click()
+    combined = comparison.value.json()["result"]
+    assert combined["value"] == american["value"]
+    assert combined["lsm"]["exercise_steps"] == 40
+    assert combined["lsm"]["valuation_paths"] == 65536
+    assert combined["lsm"]["confidence_interval"]
+    expect(page.get_by_role("heading", name="Longstaff–Schwartz comparison")).to_be_visible()
+    expect(page.get_by_role("row", name="Conditional 95% interval (USD)", exact=False)).to_be_visible()
     capture(page, screenshots / "pricing-american.png")
     for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
         page.set_viewport_size({"width": width, "height": height})
@@ -91,13 +103,14 @@ def accept(page, url, screenshots):
     page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
     with page.expect_response("**/api/run") as replay_american:
         page.locator(".entry").filter(has_text=american_id[:8]).get_by_role("button", name="Reload and reproduce").click()
-    assert replay_american.value.json()["result"] == american
+    assert replay_american.value.json()["result"] == combined
     expect(valuation).to_be_visible()
     expect(page.get_by_label("Exercise style")).to_have_value("american")
+    expect(page.get_by_label("Exercise intervals")).to_have_value("40")
     with page.expect_download() as exported_american:
         page.get_by_role("button", name="Export result").click()
     exported = json.loads(exported_american.value.path().read_text(encoding="utf8"))
-    assert exported["result"] == american
+    assert exported["result"] == combined
     assert exported["spec"]["settings"]["exercise_style"] == "american"
 
     for label, value in (("Strike (USD)", "105"), ("Risk-free rate", ".035"), ("Dividend yield", ".012")):

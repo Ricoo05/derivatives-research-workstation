@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,type Module,type HestonInitial,type Settings,type Result} from './types';
+import {api,names,num,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -17,6 +17,12 @@ const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
 const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed']};
+const americanMonteCarloDefaults:AmericanMonteCarlo={steps:50,training_paths:32768,valuation_paths:65536};
+const americanMonteCarloFields=[
+ {key:'steps',label:'Exercise intervals',min:2,max:128},
+ {key:'training_paths',label:'Training paths',min:1024,max:65536},
+ {key:'valuation_paths',label:'Valuation paths',min:1024,max:1000000},
+] as const;
 function readLayout(){try{return JSON.parse(localStorage.getItem('finos.layout.v1')||'{}')}catch{return {}}}
 function exportJSON(bundle:Result){const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='finos-'+bundle.spec.module+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function App(){
@@ -45,6 +51,7 @@ function App(){
  },[page,ready]);
  useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();setPalette(v=>!v)}if(e.key==='Escape')setPalette(false)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
+ const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
  function nav(p:Page){setPage(p);setPalette(false);setQuery('')}
@@ -73,6 +80,21 @@ function App(){
        else set(k,e.target.valueAsNumber);
      }}/></label>
  })}
+ {americanPricing&&<fieldset><legend>Monte Carlo comparison</legend>
+   <label>Longstaff–Schwartz<select value={americanMC?'on':'off'}
+    onChange={e=>set('american_mc',e.target.value==='on'?americanMonteCarloDefaults:null)}>
+    <option value="off">Off</option><option value="on">On</option>
+   </select></label>
+   {americanMC&&<>
+     {americanMonteCarloFields.map(({key,label,min,max})=><label key={key}>{label}<input
+       type="number" required step="1" min={min} max={max}
+       value={Number.isFinite(americanMC[key])?americanMC[key]:''}
+       onChange={event=>set('american_mc',{...americanMC,[key]:event.target.valueAsNumber})}
+     /></label>)}
+     <label>Random seed<input required type="number" step="1" min="0" max="2147483647"
+       value={Number.isFinite(settings.seed)?settings.seed:''} onChange={e=>set('seed',e.target.valueAsNumber)}/></label>
+   </>}
+ </fieldset>}
  {page==='workbench'&&<details className="simulation-settings" onInvalid={e=>{e.currentTarget.open=true}}><summary>Simulation settings</summary>
  {controls.workbench.filter(k=>!primaryWorkbenchFields.includes(k)).map(k=><label key={k}>{fields[k]}<input
  aria-label={fields[k]} type="number" required step="any" value={Number.isFinite(settings[k])?settings[k]:''}
@@ -89,8 +111,8 @@ function App(){
      <td>{r.workload}</td><td>{r.engine??'—'}</td><td>{r.workers??'—'}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td>
    </tr>)}</tbody></table></div>
  </Panel>}
- {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
- </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
+ {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
+ </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

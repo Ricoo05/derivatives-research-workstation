@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,type Workbench,type Pricing,type AmericanPricing,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,type Workbench,type Pricing,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -49,6 +49,7 @@ function AmericanValuation({p}:{p:AmericanPricing}){
        ['American PDE minus European reference',p.value-p.european_reference],
      ]}/>
    </Panel>
+   {p.lsm&&<LongstaffSchwartz p={p.lsm}/>}
    <Panel title="Grid refinement" tag="Policy iteration" wide>
      <Table headers={['Log-spot intervals','Time steps','Price (USD)']} rows={p.grid_refinement.map(grid=>[
        String(grid.spatial_intervals),String(grid.time_steps),grid.value,
@@ -56,5 +57,31 @@ function AmericanValuation({p}:{p:AmericanPricing}){
      <p>The difference between grid prices measures sensitivity to grid size. A small negative difference versus the European reference can arise from discretization.</p>
    </Panel>
  </>
+}
+const exerciseMethods:Record<LSMEstimate['method'],string>={
+ longstaff_schwartz:'Fitted policy · independent valuation',
+ immediate_exercise:'Immediate exercise selected during training',
+ analytical:'Analytical limit',
+ deterministic:'Deterministic exercise schedule',
+ expired:'Expiry payoff',
+};
+function LongstaffSchwartz({p}:{p:LSMEstimate}){
+ const sampled=p.valuation_paths>0;
+ const count=(n:number)=>num(n,0);
+ return <Panel title="Longstaff–Schwartz comparison" tag="Scheduled exercise" wide>
+   <Table headers={['Measure','Result']} rows={[
+     ['Value (USD)',p.value],
+     ['Method',exerciseMethods[p.method]],
+     ['Exercise intervals',count(p.exercise_steps)],
+     ['Training paths used',count(p.training_paths)],
+     ['Independent valuation paths used',count(p.valuation_paths)],
+     ...(sampled?[
+       ['Holdout standard error (USD)',p.standard_error],
+       ['Conditional 95% interval (USD)',p.confidence_interval?p.confidence_interval.map(v=>num(v)).join(' to '):'Unavailable for this sample'],
+       ['Early exercise on valuation paths',num(100*p.early_exercise_fraction,1)+'%'],
+     ]:[]),
+   ]}/>
+   <p>Exercise is allowed at time zero and at each equally spaced date through expiry. The PDE allows continuous exercise. The interval measures sampling error for the fitted policy.</p>
+ </Panel>
 }
 function Methods({p}:{p:Pricing}){return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',p.analytical,'—'],['Monte Carlo · antithetic',p.mc.value,p.mc.value-p.analytical],['Crank–Nicolson',p.pde,p.pde-p.analytical]]}/>}

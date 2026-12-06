@@ -1,8 +1,11 @@
-import numpy as np
+from dataclasses import asdict
 from functools import lru_cache
+
+import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
 from finos_core.heston import surface,calibrate
+from finos_core.lsm import longstaff_schwartz
 from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
@@ -38,7 +41,7 @@ def american_pricing(c):
         dict(spatial_intervals=size, time_steps=size, value=american_pde(*args, n=size, steps=size))
         for size in (400, 800)
     ]
-    return dict(
+    result = dict(
         exercise_style="american",
         method="backward_euler_policy_iteration",
         value=grids[-1]["value"],
@@ -46,6 +49,9 @@ def american_pricing(c):
         intrinsic=max(0.0, (1 if c.call else -1) * (c.spot - c.strike)),
         grid_refinement=grids,
     )
+    if c.american_mc is not None:
+        result["lsm"] = asdict(longstaff_schwartz(*args, seed=c.seed, **c.american_mc.model_dump()))
+    return result
 
 def execute(module,c):
     if module=="pricing":

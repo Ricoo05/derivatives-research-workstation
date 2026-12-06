@@ -34,11 +34,48 @@ def test_american_pricing(monkeypatch, tmp_path):
     assert result["value"] > result["european_reference"] > result["intrinsic"]
     assert result["value"] == result["grid_refinement"][-1]["value"]
     assert "mc" not in result and "greeks" not in result
+    assert "lsm" not in result
     saved = client.post("/api/experiments", json=spec)
     assert saved.status_code == 201
     restored = client.get("/api/experiments/" + saved.json()["id"]).json()
     assert restored["spec"] == payload["spec"]
     assert restored["result"] == result
+
+    # Replaying a PDE-only experiment without the new field keeps its result.
+    restored["spec"]["settings"].pop("american_mc")
+    replay = client.post("/api/run", json=restored["spec"])
+    assert replay.json()["result"] == result
+
+
+def test_american_mc_comparison(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "pricing", "settings": {
+        "exercise_style": "american", "call": False, "rate": .05, "dividend": 0,
+        "american_mc": {"valuation_paths": 32768},
+    }}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    comparison = payload["result"]["lsm"]
+    assert comparison["exercise_steps"] == 50
+    assert comparison["training_paths"] == comparison["valuation_paths"] == 32768
+    low, high = comparison["confidence_interval"]
+    assert low < comparison["value"] < high
+    assert abs(comparison["value"] - 6.078488) < 4 * comparison["standard_error"] + .02
+    assert payload["result"]["value"] == pytest.approx(6.0881054)
+
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == payload["result"]
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == payload["result"]
+
+
+@pytest.mark.parametrize("settings", [{"steps": 129}, {"training_paths": 65537}, {"valuation_paths": 1000001}])
+def test_american_mc_workload_bounds(settings):
+    assert client.post("/api/run", json={"module": "pricing", "settings": {
+        "exercise_style": "american", "american_mc": settings,
+    }}).status_code == 422
 
 
 def test_legacy_european_replay(monkeypatch, tmp_path):

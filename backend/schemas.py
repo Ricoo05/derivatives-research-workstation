@@ -20,6 +20,11 @@ class HestonParameters(StrictModel):
     @property
     def heston(self): return (self.kappa,self.theta,self.xi,self.rho,self.v0)
 
+class AmericanMonteCarlo(StrictModel):
+    steps: int = Field(50, ge=2, le=128)
+    training_paths: int = Field(32_768, ge=1024, le=65_536)
+    valuation_paths: int = Field(65_536, ge=1024, le=1_000_000)
+
 class Settings(HestonParameters):
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
     model:Literal["Heston","GBM"]="Heston"
@@ -33,6 +38,9 @@ class Settings(HestonParameters):
     calibration_initial:HestonParameters|None=None
     exercise_style:Literal["european","american"]=Field(
         "european", description="Exercise style in the pricing laboratory."
+    )
+    american_mc: AmericanMonteCarlo | None = Field(
+        None, description="Optional Longstaff–Schwartz comparison in the American pricing laboratory."
     )
     seed:int=Field(42,ge=0,le=2147483647)
     steps:int=Field(96,ge=8,le=512)
