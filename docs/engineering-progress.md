@@ -84,3 +84,19 @@ The workbench now lets users select QE-M or full-truncation Euler. The chart and
 Added Python strike-grid pricing under Black–Scholes–Merton and Heston, with separate call and put contours, a Heston moment-horizon check and an alias bound for the in-the-money tail. Validated against closed form and independent Riccati–cosine prices. For 4,096 Heston strikes, the FFT differed from direct quadrature by at most $0.00000066. [Grid refinement and cross-method results](validation.md#carrmadan-fft)
 
 The European pricing laboratory now compares a 41-strike FFT strip against the selected model's reference and shows differences across three grids. The live Heston example differed from refined Gauss–Legendre quadrature by at most $0.00000004 per option. Edge verified setting changes, saving, replay and JSON export. The portable suite passed 110 tests with 21 live QuantLib skips. [FFT pricing lab screenshot](screenshots/pricing-fft.png)
+
+## Recovery checkout release validation
+
+Validated commit `a9dcb85` from the local recovery checkout. The original OneDrive checkout matched the FFT source files and still failed to create Git object files during a local fetch. The recovery branch passed Git object integrity checks and contains the browser screenshot.
+
+- Built a Windows CPython 3.13 wheel from the isolated source archive. The installed wheel passed 110 portable tests with 21 live QuantLib skips and 94% Python statement coverage.
+- Built the C++ library and test executable in Release with MSVC 19.51. CTest could not launch the executable. Windows Application Control also blocked import of the compiled Python extension.
+- Executed all ten research notebooks in fresh kernels. The HTTP smoke test served the built workstation and reproduced a saved price after restarting the server with the same temporary database.
+- Docker and WSL were unavailable for the container check. GitHub CLI reported no authenticated session. The current release checkpoint has no verified GitHub CI result.
+
+Local artifacts in the recovery checkout's `.local/release-artifacts` directory:
+
+| File | SHA-256 |
+| --- | --- |
+| `finos_core_derivatives-0.1.1-cp313-cp313-win_amd64.whl` | `06d1f9908a1635d175cc53183fe64faa6a07679273714e5f86d951cd64040b53` |
+| `finos_core_derivatives-0.1.1.tar.gz` | `b27e2ba5bf916167553c79cf404b2935bf7de5a66eef304f51428abbd34afb7a` |
