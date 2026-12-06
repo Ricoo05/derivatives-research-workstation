@@ -50,3 +50,19 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker compose up --build --wait
+      - name: Verify native pricing and persistence after container recreation
+        run: |
+          experiment_id="$(python3 -m scripts.deployment_smoke)"
+          docker compose up --force-recreate --wait
+          python3 -m scripts.deployment_smoke --experiment-id "$experiment_id"
+      - if: always()
+        run: |
+          docker compose logs
+          docker compose down --volumes

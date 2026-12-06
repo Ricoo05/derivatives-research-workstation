@@ -52,3 +52,7 @@ The default workspace follows the supplied FINOS Core concept with normalized st
 ## Python release artifacts
 
 The source archive now carries the public C++ headers needed when a consumer compiles the extension. An isolated Python 3.13 build produced a source archive and compiled its Windows wheel from that archive. Testing the installed wheel with the portable engine passed 48 cases with 21 QuantLib skips. Windows Application Control blocked the native DLL at import time. The Linux CPython 3.13 dependency resolver accepted the workstation constraints. The changed GitHub workflow builds a wheel from the archive and installs it before the native suite. That workflow awaits a GitHub run.
+
+## Container deployment
+
+Added a multi-stage image that compiles the native wheel and frontend, includes frontend license notices, and runs the workstation with an unprivileged user. Compose publishes the workstation on loopback and preserves the experiment database in a named volume. The HTTP smoke test passed against the portable Windows server before and after a restart using the same database. The Compose and workflow YAML parsed successfully. The native image build and volume recreation check await GitHub Actions because Docker is unavailable on the workstation.

@@ -17,6 +17,8 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 
 Open [the workstation](http://127.0.0.1:8000) or [the API schema](http://127.0.0.1:8000/docs). The workspace stores experiments in SQLite under `.local`. On Windows machines with application restrictions on native tooling, use `npm run build:portable --prefix frontend`. To explicitly select the NumPy pricing backend, set `FINOS_ENGINE=numpy`. Set `FINOS_ENGINE=native` to require the compiled backend.
 
+With Docker running Linux containers, run `docker compose up --build --wait` and open the same workstation URL. Compose binds the app to loopback and stores experiments in a named volume that survives `docker compose down`. The image requires the C++ engine, runs as an unprivileged user, and serves the compiled frontend through FastAPI.
+
 ## Examine a European option
 
 ```python
