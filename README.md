@@ -115,7 +115,7 @@ discrete = lookback_mc(*market, call=False, prior_extremum=110, monitoring_times
 print(continuous, discrete.value, discrete.standard_error)
 ```
 
-Omit the strike for a floating lookback or supply `strike` for a fixed-strike payoff. [Published comparisons and monitoring conventions](docs/validation.md#lookback-extrema-and-monitoring)
+Omit the strike for a floating lookback or supply `strike` for a fixed-strike payoff. The Lookback laboratory exposes both strike conventions, an optional prior extremum and either continuous monitoring or equally spaced future observations. It displays the continuous reference, Monte Carlo estimate and sampling interval. [Published comparisons and monitoring conventions](docs/validation.md#lookback-extrema-and-monitoring)
 
 ## Verification
 

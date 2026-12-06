@@ -11,6 +11,7 @@ from finos_core.fft import bsm_fft,heston_fft,merton_fft
 from finos_core.merton import merton_series
 from finos_core.heston import surface,calibrate,heston_calls
 from finos_core.lsm import longstaff_schwartz
+from finos_core.lookback import continuous_lookback_price,lookback_mc
 from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
@@ -144,11 +145,30 @@ def basket_pricing(c):
     return result
 
 
+def future_monitoring_times(config, years):
+    return (np.linspace(0., years, config.dates+1)[1:].tolist()
+            if config.monitoring == "discrete" else None)
+
+
+def lookback_pricing(c):
+    config = c.lookback
+    args = c.spot, c.years, c.rate, c.dividend, c.vol, c.call
+    fixed = config.strike_type == "fixed"
+    terms = {"strike": c.strike if fixed else None, "prior_extremum": config.prior_extremum}
+    times = future_monitoring_times(config, c.years)
+    continuous = continuous_lookback_price(*args, **terms)
+    simulation = lookback_mc(*args, **terms, monitoring_times=times, paths=c.paths, seed=c.seed)
+    return dict(
+        continuous=continuous, simulation=asdict(simulation), monitoring_times=times,
+        strike_type=config.strike_type, extremum="maximum" if fixed == c.call else "minimum",
+        prior_extremum=config.prior_extremum if config.prior_extremum is not None else c.spot,
+    )
+
+
 def barrier_pricing(c):
     config = c.barrier
     args = c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, config.level, c.call
-    times = (np.linspace(0., c.years, config.dates+1)[1:].tolist()
-             if config.monitoring == "discrete" else None)
+    times = future_monitoring_times(config, c.years)
     continuous = continuous_barrier_price(*args, direction=config.direction)
     simulation = barrier_mc(
         *args, direction=config.direction, monitoring_times=times, paths=c.paths, seed=c.seed,
@@ -157,6 +177,8 @@ def barrier_pricing(c):
 
 
 def execute(module,c):
+    if module == 'lookback':
+        return lookback_pricing(c)
     if module == "barrier":
         return barrier_pricing(c)
     if module == "asian":

@@ -35,6 +35,8 @@ def run(spec:Run):
     engine = 'NumPy basket simulation' if spec.module == 'basket' else ENGINE
     if spec.module == "asian":
         engine = "SciPy scrambled Sobol"
+    if spec.module == "lookback":
+        engine = "Extremum integration · NumPy simulation"
     if spec.module == "barrier":
         engine = "Gaussian reflection · NumPy simulation"
     if spec.module == "pricing" and spec.settings.exercise_style == "american":

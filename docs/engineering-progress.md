@@ -128,3 +128,5 @@ The Barrier laboratory now compares the continuous reference with a simulation u
 ## Lookback pricing
 
 Added fixed- and floating-strike lookbacks with a prior extremum, exact bridge sampling for continuous monitoring and exact GBM transitions for discrete dates. Validated against published continuous and discrete fixtures and against independent irregular-date quadrature. The portable suite passed 220 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Lookback benchmarks and monitoring gap](validation.md#lookback-extrema-and-monitoring)
+
+The Lookback laboratory compares the continuous reference with a simulation under the selected monitoring convention. The live 40-date floating put displayed $15.3139 for the discrete estimate, $16.8468 for the continuous reference and a 95% Monte Carlo interval of $15.262085 to $15.365731. Edge verified both strike conventions, both monitoring modes, five viewport sizes, and experiment save, replay and JSON export. The portable suite passed 223 tests with 21 live QuantLib skips. [Lookback laboratory screenshot](screenshots/lookback.png)

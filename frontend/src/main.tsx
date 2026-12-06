@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,names,num,hestonSchemes,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
+import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
@@ -12,13 +13,13 @@ import './style.css';
 type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
-const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','▤','▥','§'];
+const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','▤','▥','§'];
 type NumericKey={ [K in keyof Settings]-?:Settings[K] extends number?K:never }[keyof Settings];
 const fields:Partial<Record<NumericKey,string>>={spot:'Spot (USD)',strike:'Strike (USD)',years:'Maturity (years)',rate:'Risk-free rate',dividend:'Dividend yield',vol:'BSM volatility',kappa:'Mean reversion κ',theta:'Long-run variance θ',xi:'Vol of vol ξ',rho:'Correlation ρ',v0:'Initial variance v₀',seed:'Random seed',steps:'Time steps',paths:'Pricing paths',confidence:'Confidence level',physical_vol:'Scenario volatility',days:'Horizon (days)',shock:'Spot shock',vol_shock:'Volatility shock',costs:'Costs (bp)'};
 const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
-const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed'],barrier:[...common,'paths','seed']};
+const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed'],barrier:[...common,'paths','seed'],lookback:[...common,'paths','seed']};
 const americanMonteCarloDefaults:AmericanMonteCarlo={steps:50,training_paths:32768,valuation_paths:65536};
 const americanMonteCarloFields=[
  {key:'steps',label:'Exercise intervals',min:2,max:128},
@@ -63,6 +64,7 @@ function App(){
  const workbenchFields:NumericKey[]=mertonWorkbench?['spot','strike','vol']:primaryWorkbenchFields;
  const asian=page==='asian'?settings?.asian:null;
  const barrier=page==='barrier'?settings?.barrier:null;
+ const lookback=page==='lookback'?settings?.lookback:null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
@@ -88,9 +90,16 @@ function App(){
    </select>
  </label>}
  {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
- {['workbench','pricing','hedging','basket','asian','barrier'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
+ {['workbench','pricing','hedging','basket','asian','barrier','lookback'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'||page==='lookback'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>{
+   const call=e.target.value==='Call';
+   setSettings(current=>{
+     if(!current||current.call===call)return current;
+     if(!current.lookback)return {...current,call};
+     return {...current,call,lookback:{...current.lookback,prior_extremum:null}};
+   });
+ }}><option>Call</option><option>Put</option></select></label>}
  {page==='calibration'&&<h3>Initial parameter guess</h3>}
- {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
+ {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    const label=mertonWorkbench&&k==='vol'?'Diffusion volatility':fields[k];
@@ -115,14 +124,21 @@ function App(){
    <label>Barrier level (USD)<input type="number" required min="0.000001" max="100000" step="any"
      value={Number.isFinite(barrier.level)?barrier.level:''}
      onChange={e=>set('barrier',{...barrier,level:e.target.valueAsNumber})}/></label>
-   <label>Monitoring<select value={barrier.monitoring}
-     onChange={e=>set('barrier',{...barrier,monitoring:e.target.value==='discrete'?'discrete':'continuous'})}>
-     <option value="continuous">Continuous</option><option value="discrete">Discrete</option>
-   </select></label>
-   {barrier.monitoring==='discrete'&&<label>Future monitoring dates<input type="number" required min="1" max="252" step="1"
-     value={Number.isFinite(barrier.dates)?barrier.dates:''}
-     onChange={e=>set('barrier',{...barrier,dates:e.target.valueAsNumber})}/></label>}
+   <MonitoringInputs config={barrier} onChange={value=>set('barrier',{...barrier,...value})}/>
    <small>Touching counts as a hit. Monitoring starts at inception.</small>
+ </fieldset>}
+ {lookback&&<fieldset><legend>Lookback terms</legend>
+   <label>Strike type<select value={lookback.strike_type}
+     onChange={e=>set('lookback',{...lookback,strike_type:e.target.value==='fixed'?'fixed':'floating',prior_extremum:null})}>
+     <option value="floating">Floating</option><option value="fixed">Fixed</option>
+   </select></label>
+   <label>Prior {settings.call===(lookback.strike_type==='fixed')?'maximum':'minimum'} (USD)
+     <input type="number" min="0.000001" max="100000" step="any" placeholder={String(settings.spot)}
+       value={lookback.prior_extremum??''}
+       onChange={e=>set('lookback',{...lookback,prior_extremum:e.target.value===''?null:e.target.valueAsNumber})}/>
+   </label>
+   <small>Leave blank to start from the current spot.</small>
+   <MonitoringInputs config={lookback} onChange={value=>set('lookback',{...lookback,...value})}/>
  </fieldset>}
  {asian&&<>
      <fieldset><legend>Monitoring schedule</legend>

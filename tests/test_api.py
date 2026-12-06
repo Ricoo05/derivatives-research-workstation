@@ -289,3 +289,59 @@ def test_barrier_rejects_invalid_date_count_and_keeps_initial_touch():
     assert payload["simulation"]["knock_out"]["value"] == 0
     assert payload["simulation"]["paths"] == 0
     assert payload["continuous"]["knock_in"] == payload["continuous"]["vanilla"]
+
+
+
+@pytest.mark.parametrize("mode", ["continuous", "discrete"])
+def test_lookback_published_case_and_replay(mode, monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    terms = {"strike_type": "floating", "prior_extremum": 110, "monitoring": mode, "dates": 40}
+    spec = {"module": "lookback", "settings": {
+        "years": .5, "rate": .1, "dividend": 0., "vol": .3, "call": False,
+        "paths": 65536, "lookback": terms,
+    }}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["continuous"] == pytest.approx(16.84677, abs=.00001)
+    assert result["strike_type"] == "floating"
+    assert result["extremum"] == "maximum"
+    assert result["prior_extremum"] == 110
+    simulation = result["simulation"]
+    assert simulation["observations"] == 32768
+    assert simulation["monitoring"] == mode
+    assert simulation["mean_extremum"] > 110
+    low, high = simulation["confidence_interval"]
+    assert low < simulation["value"] < high
+    if mode == "discrete":
+        assert len(result["monitoring_times"]) == 40
+        assert result["monitoring_times"][0] == pytest.approx(.0125)
+        assert result["monitoring_times"][-1] == .5
+        target = 15.34459
+    else:
+        assert result["monitoring_times"] is None
+        target = result["continuous"]
+    assert abs(simulation["value"] - target) < 5 * simulation["standard_error"]
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"]["settings"]["lookback"] == terms
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_lookback_validates_extremum_for_payoff_type():
+    spec = {"module": "lookback", "settings": {
+        "spot": 100, "strike": 105, "call": True, "lookback": {"prior_extremum": 110},
+    }}
+    assert client.post("/api/run", json=spec).status_code == 422
+    spec["settings"]["lookback"] = {"strike_type": "fixed"}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["extremum"] == "maximum"
+    assert result["prior_extremum"] == 100
+    spec["settings"]["strike"] = 110
+    repriced = client.post("/api/run", json=spec)
+    assert repriced.status_code == 200, repriced.text
+    assert repriced.json()["result"]["continuous"] < result["continuous"]

@@ -191,6 +191,65 @@ def accept(page, url, screenshots):
                          ("Dividend yield", ".012"), ("BSM volatility", ".2")):
         page.get_by_label(label).fill(value)
 
+    lookback = navigation("Lookback laboratory", "lookback", "European lookback valuation")["result"]
+    assert lookback["simulation"]["monitoring"] == "continuous"
+    expect(page.get_by_label("Strike (USD)", exact=True)).to_have_count(0)
+    expect(page.get_by_label("Prior minimum (USD)")).to_be_visible()
+    strike_type = page.get_by_role("combobox", name="Strike type")
+    strike_type.select_option("fixed")
+    expect(page.get_by_label("Strike (USD)", exact=True)).to_be_visible()
+    expect(page.get_by_label("Prior maximum (USD)")).to_be_visible()
+    page.get_by_label("Prior maximum (USD)").fill("110")
+    with page.expect_response("**/api/run") as fixed_lookback:
+        page.get_by_role("button", name="Run calculation").click()
+    assert fixed_lookback.value.ok, fixed_lookback.value.json()
+    fixed_result = fixed_lookback.value.json()["result"]
+    assert fixed_result["strike_type"] == "fixed" and fixed_result["prior_extremum"] == 110
+    strike_type.select_option("floating")
+    option_type = page.get_by_role("combobox", name="Option type")
+    option_type.select_option("Put")
+    expect(page.get_by_label("Prior maximum (USD)")).to_have_value("")
+    for label, value in (("Maturity (years)", ".5"), ("Risk-free rate", ".1"),
+                         ("Dividend yield", "0"), ("BSM volatility", ".3"), ("Prior maximum (USD)", "110")):
+        page.get_by_label(label).fill(value)
+    page.get_by_role("combobox", name="Monitoring").select_option("discrete")
+    page.get_by_label("Future monitoring dates").fill("40")
+    with page.expect_response("**/api/run") as lookback_run:
+        page.get_by_role("button", name="Run calculation").click()
+    assert lookback_run.value.ok, lookback_run.value.json()
+    lookback = lookback_run.value.json()["result"]
+    assert abs(lookback["continuous"] - 16.84677) < .00001
+    assert len(lookback["monitoring_times"]) == 40 and lookback["monitoring_times"][-1] == .5
+    assert lookback["simulation"]["value"] < lookback["continuous"]
+    expect(page.get_by_role("row", name="Discrete Monte Carlo", exact=False)).to_be_visible()
+    expect(page.get_by_role("row", name="95% interval (USD)", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "lookback.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_lookback:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_lookback.value.status == 201
+    lookback_id = saved_lookback.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_lookback:
+        page.locator(".entry").filter(has_text=lookback_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_lookback.value.json()["result"] == lookback
+    expect(page.get_by_label("Future monitoring dates")).to_have_value("40")
+    expect(page.get_by_label("Prior maximum (USD)")).to_have_value("110")
+    with page.expect_download() as exported_lookback:
+        page.get_by_role("button", name="Export result").click()
+    exported = json.loads(exported_lookback.value.path().read_text(encoding="utf-8"))
+    assert exported["result"] == lookback
+    assert exported["spec"]["settings"]["lookback"]["prior_extremum"] == 110
+    option_type.select_option("Call")
+    for label, value in (("Maturity (years)", "1"), ("Risk-free rate", ".035"),
+                         ("Dividend yield", ".012"), ("BSM volatility", ".2")):
+        page.get_by_label(label).fill(value)
+
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
     # separately from a five-standard-error statistical regression threshold.

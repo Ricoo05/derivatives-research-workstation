@@ -1,5 +1,5 @@
-export type Module = 'workbench'|'pricing'|'surface'|'calibration'|'risk'|'scenario'|'hedging'|'basket'|'asian'|'barrier';
-export const names:Record<Module,string>={workbench:'Research workbench',pricing:'Pricing laboratory',surface:'Volatility laboratory',calibration:'Calibration studio',risk:'Portfolio risk',scenario:'Scenario analysis',hedging:'Hedging laboratory',basket:'Basket laboratory',asian:'Asian laboratory',barrier:'Barrier laboratory'};
+export type Module = 'workbench'|'pricing'|'surface'|'calibration'|'risk'|'scenario'|'hedging'|'basket'|'asian'|'barrier'|'lookback';
+export const names:Record<Module,string>={workbench:'Research workbench',pricing:'Pricing laboratory',surface:'Volatility laboratory',calibration:'Calibration studio',risk:'Portfolio risk',scenario:'Scenario analysis',hedging:'Hedging laboratory',basket:'Basket laboratory',asian:'Asian laboratory',barrier:'Barrier laboratory',lookback:'Lookback laboratory'};
 export interface Position {strike:number;years:number;quantity:number;call:boolean}
 export type HestonInitial = Record<'kappa'|'theta'|'xi'|'rho'|'v0',number>;
 export interface AmericanMonteCarlo {steps:number;training_paths:number;valuation_paths:number}
@@ -46,7 +46,16 @@ export interface BasketResult {sobol?:SobolResult;
  };
  correlation_rank:number;times:number[];spot_paths:number[][];
 }
-export interface BarrierSettings {level:number;direction:'down'|'up';monitoring:'continuous'|'discrete';dates:number}
+export interface PathMonitoring {monitoring:'continuous'|'discrete';dates:number}
+export interface BarrierSettings extends PathMonitoring {level:number;direction:'down'|'up'}
+export interface LookbackSettings extends PathMonitoring {strike_type:'floating'|'fixed';prior_extremum:number|null}
+export interface LookbackResult {
+ continuous:number;monitoring_times:number[]|null;strike_type:LookbackSettings['strike_type'];
+ extremum:'minimum'|'maximum';prior_extremum:number;
+ simulation:BarrierEstimate&{
+   paths:number;observations:number;monitoring:PathMonitoring['monitoring'];monitoring_dates:number;mean_extremum:number;
+ };
+}
 interface BarrierEstimate {value:number;standard_error:number;confidence_interval:[number,number]|null}
 export interface BarrierResult {
  continuous:{knock_out:number;knock_in:number;vanilla:number};
@@ -56,7 +65,7 @@ export interface BarrierResult {
  };
  monitoring_times:number[]|null;
 }
-export interface Settings {barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface Settings {lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -73,7 +82,7 @@ export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number
 export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|Calibration|Risk|Hedge|BasketResult|AsianResult|BarrierResult}
+export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|Calibration|Risk|Hedge|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 export async function api<T>(route:string,data?:unknown):Promise<T>{
  const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
