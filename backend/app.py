@@ -33,6 +33,8 @@ def run(spec:Run):
     except (ValueError,OverflowError,ArithmeticError) as e:
         raise HTTPException(422,str(e)) from e
     engine = 'NumPy basket simulation' if spec.module == 'basket' else ENGINE
+    if spec.module == "asian":
+        engine = "SciPy scrambled Sobol"
     if spec.module == "pricing" and spec.settings.exercise_style == "american":
         engine = "SciPy finite differences"
         if spec.settings.american_mc is not None:

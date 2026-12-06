@@ -116,3 +116,5 @@ The basket laboratory now prices two to six assets with editable spots, yields, 
 ## Randomized Sobol Monte Carlo
 
 Added scrambled Sobol pricing for European calls and puts, arithmetic baskets and discretely monitored arithmetic Asians. Independent scrambles support uncertainty estimates, and the optional Brownian bridge changes the dimension ordering for Asian payoffs. At equal path counts, Sobol reduced empirical RMSE on all three benchmark contracts. The portable suite passed 176 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Sampling study and independent references](validation.md#randomized-sobol-pricing)
+
+The Asian laboratory exposes scheduled arithmetic averaging, Brownian bridge or chronological increments, and independent scramble estimates. The European and basket laboratories offer optional randomized Sobol comparisons. Edge verified settings, save, replay, export, and Asian layout at the five standard viewport sizes. The portable suite passed 180 tests with 21 live QuantLib skips. [Asian laboratory screenshot](screenshots/asian-sobol.png)

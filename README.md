@@ -89,7 +89,7 @@ estimate = asian_rqmc(100, 100, [0.25, 0.5, 0.75, 1], 0.05, 0.01, 0.2,
 print(estimate.value, estimate.confidence_interval)
 ```
 
-The same settings apply to `european_rqmc` and `basket_rqmc`. Interval estimates use independent scramble means. [Validation and path-count comparison](docs/validation.md#randomized-sobol-pricing)
+The Asian laboratory exposes equally spaced fixings and Brownian bridge or chronological path generation. The European and basket laboratories offer Sobol comparisons. The same settings apply to `european_rqmc` and `basket_rqmc`. Interval estimates use independent scramble means. [Validation and path-count comparison](docs/validation.md#randomized-sobol-pricing)
 
 ## Verification
 

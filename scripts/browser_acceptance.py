@@ -98,10 +98,13 @@ def accept(page, url, screenshots):
     assert invalid.value.status == 422
     expect(page.get_by_role("alert")).to_contain_text("positive semidefinite")
     page.get_by_role("button", name="Remove asset 3").click()
+    page.get_by_role("combobox", name="Sobol comparison").select_option("on")
     with page.expect_response("**/api/run") as repriced:
         page.get_by_role("button", name="Run calculation").click()
     assert repriced.value.ok, repriced.value.json()
     replay_target = repriced.value.json()["result"]
+    assert len(replay_target["sobol"]["replicate_values"]) == 16
+    expect(page.get_by_role("heading", name="Randomized Sobol estimate")).to_be_visible()
     assert replay_target["estimate"]["value"] < basket["estimate"]["value"]
     expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
     capture(page, screenshots / "basket.png")
@@ -123,9 +126,38 @@ def accept(page, url, screenshots):
     assert exported_basket["result"] == replay_target
     assert exported_basket["spec"]["settings"]["basket"]["correlation"] == [[1.,-.4],[-.4,1.]]
 
+    asian = navigation("Asian laboratory", "asian", "Arithmetic Asian valuation")["result"]
+    assert asian["bridge"] and len(asian["fixing_times"]) == 12
+    page.get_by_label("Fixing count").fill("16")
+    page.get_by_role("combobox", name="Brownian bridge").select_option("off")
+    page.get_by_role("combobox", name="Points per scramble").select_option("2048")
+    with page.expect_response("**/api/run") as asian_response:
+        page.get_by_role("button", name="Run calculation").click()
+    assert asian_response.value.ok, asian_response.value.json()
+    asian = asian_response.value.json()["result"]
+    assert not asian["bridge"] and len(asian["fixing_times"]) == 16
+    assert asian["sobol"]["valuation_paths"] == 32768
+    expect(page.get_by_text("Chronological increments", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "asian-sobol.png")
+    with page.expect_response("**/api/experiments") as saved_asian:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_asian.value.status == 201
+    asian_id = saved_asian.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_asian:
+        page.locator(".entry").filter(has_text=asian_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_asian.value.json()["result"] == asian
+    expect(page.get_by_role("combobox", name="Brownian bridge")).to_have_value("off")
+    with page.expect_download() as exported_asian:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(exported_asian.value.path().read_text(encoding="utf8"))["result"] == asian
+
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
     # separately from a five-standard-error statistical regression threshold.
+    assert initial["sobol"]["confidence_interval"]
+    expect(page.get_by_role("heading", name="Randomized Sobol estimate")).to_be_visible()
     estimate = initial["mc"]
     assert estimate["se"] > 0
     assert abs(estimate["high"] - estimate["low"] - 3.92*estimate["se"]) < 1e-10

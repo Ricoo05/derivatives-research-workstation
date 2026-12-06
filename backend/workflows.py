@@ -13,6 +13,7 @@ from finos_core.lsm import longstaff_schwartz
 from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
+from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
 from .schemas import Settings,HestonParameters
 
 def grid(s):
@@ -104,25 +105,47 @@ def fft_comparison(c):
         **diagnostics,
     )
 
+def sobol_settings(config, seed):
+    return SobolSettings(**config.model_dump(), seed=seed)
+
+
+def asian_pricing(c):
+    schedule = np.linspace(0., c.years, c.asian.fixings+1)[1:]
+    estimate = asian_rqmc(
+        c.spot, c.strike, schedule, c.rate, c.dividend, c.vol, c.call,
+        settings=sobol_settings(c.asian.sobol,c.seed), bridge=c.asian.bridge,
+    )
+    return dict(sobol=asdict(estimate), fixing_times=schedule.tolist(), bridge=c.asian.bridge)
+
+
 def basket_pricing(c):
     assets = c.basket.assets
     spots = np.array([a.spot for a in assets])
     model = CorrelatedGBM(
         spots, c.rate, [a.dividend for a in assets], [a.vol for a in assets], c.basket.correlation,
     )
+    weights = [a.quantity for a in assets]
     estimate = arithmetic_basket_mc(
-        model, [a.quantity for a in assets], c.strike, c.years, c.call, paths=c.paths, seed=c.seed,
+        model, weights, c.strike, c.years, c.call, paths=c.paths, seed=c.seed,
     )
     # A separate joint realization illustrates the asset moves on the time grid.
     sample = model.paths(c.years, 64, 1, c.seed + 1)[:, 0, :]
-    return dict(
+    result = dict(
         estimate=asdict(estimate), correlation_rank=model.rank,
         times=np.linspace(0, c.years, 65).tolist(),
         spot_paths=(100*sample/spots).T.tolist(),
     )
 
+    if c.sobol is not None:
+        result["sobol"] = asdict(basket_rqmc(
+            model, weights, c.strike, c.years, c.call, settings=sobol_settings(c.sobol,c.seed),
+        ))
+    return result
+
 
 def execute(module,c):
+    if module == "asian":
+        return asian_pricing(c)
     if module == "basket":
         return basket_pricing(c)
     if module=="pricing":
@@ -131,6 +154,11 @@ def execute(module,c):
         result = pricing(c)
         if c.fft is not None:
             result["fft"] = fft_comparison(c)
+        if c.sobol is not None:
+            result["sobol"] = asdict(european_rqmc(
+                c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call,
+                settings=sobol_settings(c.sobol,c.seed),
+            ))
         return result
     strikes,tenors=grid(c.spot)
     if module=="surface": return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)

@@ -46,7 +46,18 @@ class BasketSettings(StrictModel):
         default_factory=lambda: [[1., .55], [.55, 1.]], min_length=2, max_length=6,
     )
 
+class SobolRun(StrictModel):
+    points_per_scramble: Literal[256, 512, 1024, 2048, 4096, 8192, 16384] = 4096
+    scrambles: int = Field(16, ge=8, le=32)
+
+class AsianSettings(StrictModel):
+    fixings: int = Field(12, ge=2, le=64)
+    bridge: bool = True
+    sobol: SobolRun = Field(default_factory=SobolRun)
+
 class Settings(HestonParameters):
+    sobol: SobolRun | None = Field(None, description="Optional Sobol comparison for European and basket options.")
+    asian: AsianSettings = Field(default_factory=AsianSettings)
     basket: BasketSettings = Field(default_factory=BasketSettings)
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
     model:Literal["Heston","GBM","Merton"]="Heston"
@@ -87,7 +98,7 @@ class Settings(HestonParameters):
     costs:float=Field(2,ge=0,le=100)
     positions:list[Position]=Field(default_factory=lambda:[Position(strike=100,years=1,quantity=10),Position(strike=95,years=.5,call=False,quantity=-6)],min_length=1,max_length=100)
 
-Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging","basket"]
+Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging","basket","asian"]
 class Run(StrictModel):
     module:Module="workbench"
     settings:Settings=Field(default_factory=Settings)

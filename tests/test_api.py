@@ -213,3 +213,38 @@ def test_basket_rejects_indefinite_and_accepts_singular_correlation():
     spec["settings"]["basket"]["correlation"] = [[1, 1, 1]]*3
     response = client.post("/api/run", json=spec)
     assert response.status_code == 200 and response.json()["result"]["correlation_rank"] == 1
+
+
+@pytest.mark.parametrize("module", ["pricing", "basket", "asian"])
+def test_sobol_api_comparisons(module, monkeypatch, tmp_path):
+    import numpy as np
+
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    config = {"points_per_scramble": 4096, "scrambles": 16}
+    settings = {"rate": .05, "dividend": .01, "paths": 1024, "sobol": config,
+                "asian": {"fixings": 2, "bridge": False, "sobol": config}}
+    spec = {"module": module, "settings": settings}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    estimate = result["sobol"]
+    assert estimate["valuation_paths"] == 65536 and len(estimate["replicate_values"]) == 16
+    assert estimate["standard_error"] == pytest.approx(np.std(estimate["replicate_values"], ddof=1)/4)
+    assert estimate["confidence_interval"][0] < estimate["value"] < estimate["confidence_interval"][1]
+    if module == "asian":
+        assert result["fixing_times"] == [.5, 1.] and not result["bridge"]
+        assert response.json()["engine"] == "SciPy scrambled Sobol"
+    if module == "pricing":
+        assert abs(estimate["value"]-result["analytical"]) < 5*estimate["standard_error"]
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_rejects_unsupported_sobol_points():
+    response = client.post("/api/run", json={"module": "pricing", "settings": {
+        "sobol": {"points_per_scramble": 3000},
+    }})
+    assert response.status_code == 422
