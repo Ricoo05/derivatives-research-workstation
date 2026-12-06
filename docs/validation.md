@@ -150,3 +150,22 @@ For spot $100, one year, rate 3.5%, yield 1.2% and diffusion volatility 20%, the
 For the second model at four years, $100 strike and a deliberately loose 5% tail tolerance, tightening the series changed the call by $1.531679 and the put by $1.552110. The coarse series reported truncation bounds of $2.460305 and $2.695963. For the first model, 240,000 exact-grid paths over eight steps with seed 117 gave a one-year Monte Carlo call of $11.768545 with standard error $0.017702 using a fixed stock control variate. The series gave $11.749294.
 
 Three Haug cases from QuantLib’s regression suite reported call prices of $20.67, $9.00 and $2.23. The same inputs in the series gave $20.667643, $9.001330 and $2.232272. Run `python -m pytest tests/test_merton.py` to reproduce the benchmark comparisons and verify parity, strike convexity, the no-jump limit, deterministic jumps and simulated moments. [QuantLib Merton fixture and parameter conversion](https://github.com/lballabio/QuantLib/blob/master/test-suite/jumpdiffusion.cpp#L90)
+
+## Correlated GBM and basket valuation
+
+The multi-asset model simulates exact time-grid transitions under a flat common rate and per-asset continuous yields and volatilities. It uses a Cholesky factor for positive-definite correlations and a spectral factor for singular matrices. The factorisation rejects materially negative eigenvalues and removes roundoff-sized modes. In a 70,000-path test over three independent half-year intervals, the observed pooled correlation was −0.397014 against a target of −0.400000. The tests also check each marginal forward, the covariance of the increments, and opposite and common-factor cases.
+
+The arithmetic basket is the sum of each asset price times its fixed nonnegative quantity. The geometric control uses the same quantities normalized as geometric exponents and scales by their total. Its log has a known mean and variance, so the discounted option payoff has a closed-form Black value. An independent pilot fits the control coefficient, and the valuation stream estimates the arithmetic payoff. With antithetic sampling each pair is one independent observation. The normal 95% interval reflects valuation sampling conditional on the fitted coefficient. The pricer omits the interval for sparse payoffs or zero sampled variance. [Boyle, Broadie and Glasserman on geometric-average controls](https://business.columbia.edu/sites/default/files-efs/pubfiles/4336/monte_carlo_methods_security_pricing.pdf)
+
+This test uses spots $95 and $110, quantities 0.45 and 0.55, volatilities 22% and 34%, yields 1% and 2.5%, strike $102, maturity 1.25 years and rate 4%. Each Monte Carlo estimate uses seed 42 with 4,096 pilot paths and 65,536 valuation paths. The independent reference conditions on the first normal factor and integrates the conditional Black payoff by adaptive quadrature. Unadjusted standard errors use the same antithetic valuations before applying the control.
+
+| Correlation | Payoff | Quadrature (USD) | Estimate (USD) | Standard error (USD) | Unadjusted standard error (USD) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| −0.65 | Call | 8.870060 | 8.866991 | 0.021711 | 0.046027 |
+| −0.65 | Put | 5.037900 | 5.039089 | 0.009369 | 0.020247 |
+| 0.00 | Call | 11.623909 | 11.615479 | 0.014608 | 0.056728 |
+| 0.00 | Put | 7.791748 | 7.792222 | 0.006225 | 0.029468 |
+| 0.55 | Call | 13.422881 | 13.419508 | 0.007897 | 0.067987 |
+| 0.55 | Put | 9.590721 | 9.592377 | 0.003008 | 0.033904 |
+
+At correlation 0.55, a one-million-path valuation gave $13.423081 for the call with a standard error of $0.002043 and conditional interval [$13.419076, $13.427085]. Its unadjusted standard error was $0.017421. The local Windows median was 33.75 ms over five timed runs after one warm-up, with OpenBLAS limited to one thread. The valuation streams batches independently of the total path count. The numerical checks are executable with `python -m pytest tests/test_basket.py`.

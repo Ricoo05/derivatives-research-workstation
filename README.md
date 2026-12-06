@@ -66,6 +66,19 @@ print(result.prices, result.truncation_bound)
 
 Select Merton in the workbench for jump-diffusion paths or in the European pricing lab to compare the FFT strip with the Poisson series. Both views share the jump inputs. The Python library also supports `merton_fft` and exact grid simulation via `paths(..., model="Merton", params=jumps)`. [Merton model and validation](docs/validation.md#merton-jump-diffusion)
 
+## Price a multi-asset basket
+
+```python
+from finos_core.basket import arithmetic_basket_mc
+from finos_core.multiasset import CorrelatedGBM
+
+market = CorrelatedGBM([95, 110], 0.04, [0.01, 0.025], [0.22, 0.34], [[1, 0.55], [0.55, 1]])
+estimate = arithmetic_basket_mc(market, [0.45, 0.55], strike=102, t=1.25)
+print(estimate.value, estimate.standard_error)
+```
+
+Quantities are fixed shares per basket unit. The estimate includes the sampling error and an analytical geometric-basket control price. [Independent quadrature and control variate results](docs/validation.md#correlated-gbm-and-basket-valuation)
+
 ## Verification
 
 ```text
