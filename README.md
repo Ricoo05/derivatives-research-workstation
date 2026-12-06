@@ -102,7 +102,7 @@ quarterly = barrier_mc(*contract, direction="down", monitoring_times=[0.25, 0.5,
 print(continuous.knock_out, quarterly.knock_out.value)
 ```
 
-The continuous and discrete inputs represent different monitoring conventions for zero-rebate European barriers. [Independent benchmarks and monitoring gap](docs/validation.md#barrier-monitoring)
+The Barrier laboratory compares the continuous reference with the selected monitoring convention and displays survival probability and the Monte Carlo intervals for both legs. [Independent benchmarks and monitoring gap](docs/validation.md#barrier-monitoring)
 
 ## Verification
 

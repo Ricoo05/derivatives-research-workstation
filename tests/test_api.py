@@ -248,3 +248,44 @@ def test_rejects_unsupported_sobol_points():
         "sobol": {"points_per_scramble": 3000},
     }})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("mode", ["continuous", "discrete"])
+def test_barrier_published_case_and_replay(mode, monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "barrier", "settings": {
+        "years": .2, "rate": .1, "dividend": 0., "vol": .3, "paths": 65536,
+        "barrier": {"level": 97, "direction": "down", "monitoring": mode, "dates": 50},
+    }}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["continuous"]["knock_out"] == pytest.approx(3.060, abs=.0006)
+    simulation = result["simulation"]
+    assert simulation["observations"] == 32768
+    assert simulation["monitoring"] == mode
+    assert simulation["knock_out"]["confidence_interval"]
+    if mode == "discrete":
+        assert len(result["monitoring_times"]) == 50 and result["monitoring_times"][-1] == .2
+        target = 3.834
+    else:
+        assert result["monitoring_times"] is None
+        target = result["continuous"]["knock_out"]
+    estimate = simulation["knock_out"]
+    assert abs(estimate["value"]-target) < 5*estimate["standard_error"]+.001
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_barrier_rejects_invalid_date_count_and_keeps_initial_touch():
+    barrier = {"level": 100, "direction": "up", "monitoring": "discrete", "dates": 253}
+    spec = {"module": "barrier", "settings": {"barrier": barrier}}
+    assert client.post("/api/run", json=spec).status_code == 422
+    barrier["dates"] = 4
+    payload = client.post("/api/run", json=spec).json()["result"]
+    assert payload["simulation"]["knock_out"]["value"] == 0
+    assert payload["simulation"]["paths"] == 0
+    assert payload["continuous"]["knock_in"] == payload["continuous"]["vanilla"]

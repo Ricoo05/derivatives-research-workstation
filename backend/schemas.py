@@ -55,7 +55,14 @@ class AsianSettings(StrictModel):
     bridge: bool = True
     sobol: SobolRun = Field(default_factory=SobolRun)
 
+class BarrierSettings(StrictModel):
+    level: float = Field(90, gt=0, le=100000)
+    direction: Literal["down", "up"] = "down"
+    monitoring: Literal["continuous", "discrete"] = "continuous"
+    dates: int = Field(50, ge=1, le=252)
+
 class Settings(HestonParameters):
+    barrier: BarrierSettings = Field(default_factory=BarrierSettings)
     sobol: SobolRun | None = Field(None, description="Optional Sobol comparison for European and basket options.")
     asian: AsianSettings = Field(default_factory=AsianSettings)
     basket: BasketSettings = Field(default_factory=BasketSettings)
@@ -98,7 +105,7 @@ class Settings(HestonParameters):
     costs:float=Field(2,ge=0,le=100)
     positions:list[Position]=Field(default_factory=lambda:[Position(strike=100,years=1,quantity=10),Position(strike=95,years=.5,call=False,quantity=-6)],min_length=1,max_length=100)
 
-Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging","basket","asian"]
+Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging","basket","asian","barrier"]
 class Run(StrictModel):
     module:Module="workbench"
     settings:Settings=Field(default_factory=Settings)

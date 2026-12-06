@@ -12,13 +12,13 @@ import './style.css';
 type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
-const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','▤','▥','§'];
+const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','▤','▥','§'];
 type NumericKey={ [K in keyof Settings]-?:Settings[K] extends number?K:never }[keyof Settings];
 const fields:Partial<Record<NumericKey,string>>={spot:'Spot (USD)',strike:'Strike (USD)',years:'Maturity (years)',rate:'Risk-free rate',dividend:'Dividend yield',vol:'BSM volatility',kappa:'Mean reversion κ',theta:'Long-run variance θ',xi:'Vol of vol ξ',rho:'Correlation ρ',v0:'Initial variance v₀',seed:'Random seed',steps:'Time steps',paths:'Pricing paths',confidence:'Confidence level',physical_vol:'Scenario volatility',days:'Horizon (days)',shock:'Spot shock',vol_shock:'Volatility shock',costs:'Costs (bp)'};
 const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
-const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed']};
+const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed'],barrier:[...common,'paths','seed']};
 const americanMonteCarloDefaults:AmericanMonteCarlo={steps:50,training_paths:32768,valuation_paths:65536};
 const americanMonteCarloFields=[
  {key:'steps',label:'Exercise intervals',min:2,max:128},
@@ -62,6 +62,7 @@ function App(){
  const mertonWorkbench=page==='workbench'&&settings?.model==='Merton';
  const workbenchFields:NumericKey[]=mertonWorkbench?['spot','strike','vol']:primaryWorkbenchFields;
  const asian=page==='asian'?settings?.asian:null;
+ const barrier=page==='barrier'?settings?.barrier:null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
@@ -87,7 +88,7 @@ function App(){
    </select>
  </label>}
  {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
- {['workbench','pricing','hedging','basket','asian'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
+ {['workbench','pricing','hedging','basket','asian','barrier'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
  {page==='calibration'&&<h3>Initial parameter guess</h3>}
  {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
@@ -105,6 +106,23 @@ function App(){
      <option value="off">Off</option><option value="on">On</option>
    </select></label>
    {settings.sobol&&<SobolInputs config={settings.sobol} onChange={value=>set('sobol',value)}/>}
+ </fieldset>}
+ {barrier&&<fieldset><legend>Barrier terms</legend>
+   <label>Direction<select value={barrier.direction}
+     onChange={e=>set('barrier',{...barrier,direction:e.target.value==='up'?'up':'down'})}>
+     <option value="down">Lower</option><option value="up">Upper</option>
+   </select></label>
+   <label>Barrier level (USD)<input type="number" required min="0.000001" max="100000" step="any"
+     value={Number.isFinite(barrier.level)?barrier.level:''}
+     onChange={e=>set('barrier',{...barrier,level:e.target.valueAsNumber})}/></label>
+   <label>Monitoring<select value={barrier.monitoring}
+     onChange={e=>set('barrier',{...barrier,monitoring:e.target.value==='discrete'?'discrete':'continuous'})}>
+     <option value="continuous">Continuous</option><option value="discrete">Discrete</option>
+   </select></label>
+   {barrier.monitoring==='discrete'&&<label>Future monitoring dates<input type="number" required min="1" max="252" step="1"
+     value={Number.isFinite(barrier.dates)?barrier.dates:''}
+     onChange={e=>set('barrier',{...barrier,dates:e.target.valueAsNumber})}/></label>}
+   <small>Touching counts as a hit. Monitoring starts at inception.</small>
  </fieldset>}
  {asian&&<>
      <fieldset><legend>Monitoring schedule</legend>

@@ -122,3 +122,5 @@ The Asian laboratory exposes scheduled arithmetic averaging, Brownian bridge or 
 ## Barrier pricing
 
 The Python engine now prices zero-rebate European knock-ins and knock-outs with explicit monitoring conventions. The continuous solver uses reflected Gaussian pricing and an independent conditional Monte Carlo estimate. The discrete solver uses exact GBM transitions, checked against two-date quadrature and the published 50-date case. The portable suite passed 202 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Published comparison and monitoring refinement](validation.md#barrier-monitoring)
+
+The Barrier laboratory now compares the continuous reference with a simulation under the monitoring convention selected in the inspector. The live 50-date example displayed $3.8493 for the discrete knock-out and $3.0596 for the continuous reference. Edge verified both monitoring selections, the sampling diagnostics, five viewport sizes, and experiment save, replay and JSON export. The portable suite passed 205 tests with 21 live QuantLib skips. [Barrier laboratory screenshot](screenshots/barrier.png)

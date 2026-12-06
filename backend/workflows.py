@@ -5,6 +5,7 @@ import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
 from finos_core.basket import arithmetic_basket_mc
+from finos_core.barrier import barrier_mc,continuous_barrier_price
 from finos_core.multiasset import CorrelatedGBM
 from finos_core.fft import bsm_fft,heston_fft,merton_fft
 from finos_core.merton import merton_series
@@ -143,7 +144,21 @@ def basket_pricing(c):
     return result
 
 
+def barrier_pricing(c):
+    config = c.barrier
+    args = c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, config.level, c.call
+    times = (np.linspace(0., c.years, config.dates+1)[1:].tolist()
+             if config.monitoring == "discrete" else None)
+    continuous = continuous_barrier_price(*args, direction=config.direction)
+    simulation = barrier_mc(
+        *args, direction=config.direction, monitoring_times=times, paths=c.paths, seed=c.seed,
+    )
+    return dict(continuous=asdict(continuous), simulation=asdict(simulation), monitoring_times=times)
+
+
 def execute(module,c):
+    if module == "barrier":
+        return barrier_pricing(c)
     if module == "asian":
         return asian_pricing(c)
     if module == "basket":

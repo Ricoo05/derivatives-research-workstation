@@ -153,6 +153,44 @@ def accept(page, url, screenshots):
         page.get_by_role("button", name="Export result").click()
     assert json.loads(exported_asian.value.path().read_text(encoding="utf8"))["result"] == asian
 
+    barrier = navigation("Barrier laboratory", "barrier", "European barrier valuation")["result"]
+    assert barrier["simulation"]["monitoring"] == "continuous"
+    for label, value in (("Maturity (years)", ".2"), ("Risk-free rate", ".1"),
+                         ("Dividend yield", "0"), ("BSM volatility", ".3"), ("Barrier level (USD)", "97")):
+        page.get_by_label(label).fill(value)
+    page.get_by_role("combobox", name="Monitoring", exact=False).select_option("discrete")
+    page.get_by_label("Future monitoring dates").fill("50")
+    with page.expect_response("**/api/run") as monitored:
+        page.get_by_role("button", name="Run calculation").click()
+    assert monitored.value.ok, monitored.value.json()
+    barrier = monitored.value.json()["result"]
+    assert abs(barrier["continuous"]["knock_out"] - 3.060) < .0006
+    assert barrier["simulation"]["monitoring_dates"] == 50
+    assert barrier["simulation"]["knock_out"]["value"] > barrier["continuous"]["knock_out"] + .5
+    expect(page.get_by_role("columnheader", name="Discrete Monte Carlo")).to_be_visible()
+    expect(page.get_by_role("row", name="Knock-out 95% interval", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "barrier.png")
+    for width,height in ((1920,1080), (1366,768), (820,1180), (390,844)):
+        page.set_viewport_size({"width":width, "height":height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width":1440, "height":900})
+    with page.expect_response("**/api/experiments") as saved_barrier:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_barrier.value.status == 201
+    barrier_id = saved_barrier.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_barrier:
+        page.locator(".entry").filter(has_text=barrier_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_barrier.value.json()["result"] == barrier
+    expect(page.get_by_label("Future monitoring dates")).to_have_value("50")
+    with page.expect_download() as exported_barrier:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(exported_barrier.value.path().read_text(encoding="utf8"))["result"] == barrier
+    for label, value in (("Maturity (years)", "1"), ("Risk-free rate", ".035"),
+                         ("Dividend yield", ".012"), ("BSM volatility", ".2")):
+        page.get_by_label(label).fill(value)
+
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
     # separately from a five-standard-error statistical regression threshold.

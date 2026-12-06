@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -11,6 +11,7 @@ const hist=(x:number[],name:string)=>({type:'histogram',x,name,nbinsx:35,marker:
 export function Views({bundle}:{bundle:Result}){
  const [tenor,setTenor]=useState(.5);const [variance,setVariance]=useState(false);
  const mod=bundle.spec.module,d=bundle.result;
+ if(mod==='barrier')return <BarrierView result={d as BarrierResult}/>;
  if(mod==='asian')return <AsianView result={d as AsianResult}/>;
  if(mod==='basket')return <BasketView result={d as BasketResult}/>;
  if(mod==='workbench'){
@@ -106,6 +107,43 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
      ]:[]),
    ]}/>
  </Panel>
+}
+function BarrierView({result}:{result:BarrierResult}){
+ const {continuous,simulation:s,monitoring_times:dates}=result;
+ const discrete=s.monitoring==='discrete';
+ const simulationLabel=discrete?'Discrete Monte Carlo':'Continuous bridge Monte Carlo';
+ const interval=(leg:typeof s.knock_in)=>leg.confidence_interval
+   ?leg.confidence_interval.map(value=>num(value,6)).join(' to '):'Unavailable for this sample';
+ return <>
+   <Panel title="European barrier valuation" tag="Zero rebate · USD" wide>
+     <Table headers={['Contract','Continuous reference',simulationLabel]} rows={[
+       ['Knock-out',continuous.knock_out,s.knock_out.value],
+       ['Knock-in',continuous.knock_in,s.knock_in.value],
+       ['Vanilla',continuous.vanilla,s.vanilla_estimate],
+     ]}/>
+   </Panel>
+   <Panel title="Barrier prices" tag="USD per option">
+     <Chart data={[
+       {type:'bar',x:['Knock-out','Knock-in'],y:[continuous.knock_out,continuous.knock_in],
+         name:'Continuous reference',marker:{color:'#e3b46f'}},
+       {type:'bar',x:['Knock-out','Knock-in'],y:[s.knock_out.value,s.knock_in.value],
+         name:simulationLabel,marker:{color:'#84a9ef'}},
+     ]} y="Option value · USD" showLegend/>
+     {discrete&&<p>Discrete knock-out minus continuous reference is {num(s.knock_out.value-continuous.knock_out)} USD.</p>}
+   </Panel>
+   <Panel title="Monitoring and sampling">
+     <Table headers={['Measure','Result']} rows={[
+       ['Monitoring',discrete?'Discrete · '+s.monitoring_dates+' future dates':'Continuous'],
+       ...(dates?[['First future monitoring date (years)',dates[0]],['Final monitoring date (years)',dates[dates.length-1]]]:[]),
+       ['Survival probability',num(100*s.survival_probability,2)+'%'],
+       ['Independent antithetic pairs',num(s.observations,0)],
+       ['Knock-out standard error (USD)',s.knock_out.standard_error],
+       ['Knock-out 95% interval',interval(s.knock_out)],
+       ['Knock-in standard error (USD)',s.knock_in.standard_error],
+       ['Knock-in 95% interval',interval(s.knock_in)],
+     ]}/>
+   </Panel>
+ </>
 }
 function AsianView({result}:{result:AsianResult}){
  const replicates=result.sobol.replicate_values;
