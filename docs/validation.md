@@ -187,3 +187,24 @@ The table compares 32 independent runs using seeds 100–131. Each Sobol run use
 European pricing uses a closed-form reference. The basket and Asian references use separate adaptive conditional quadrature. At 1,024 points per scramble, coverage was 30/32 for each case and Sobol RMSE was $0.002889, $0.007764 and $0.001703 respectively. These coverage counts describe the tested contracts and seeds. The interval is an approximation, especially for rare payoffs or skewed scramble-level estimates.
 
 For the same one-year strike and market inputs with 16 evenly spaced Asian fixings, the 32-seed experiment at 1,024 points per scramble gave an across-run standard deviation of $0.008915 with chronological increments and $0.003225 with the bridge. The corresponding mean reported standard errors were $0.007899 and $0.002576. Run `python -m pytest tests/test_rqmc.py` to repeat the pricing, interval and covariance checks.
+
+## Barrier monitoring
+
+The barrier library prices zero-rebate European knock-ins and knock-outs with an upper or lower barrier under flat GBM. Touching the barrier counts as a hit. Both monitoring conventions check at inception and include maturity. Discrete monitoring checks only on the supplied future dates and uses exact GBM transitions. The continuous Monte Carlo estimator draws a terminal spot and weights its payoff by the conditional crossing or survival probability. For two endpoints on the safe side with log-distances `d₀` and `dₜ`, the hit probability is `exp(−2d₀dₜ/(σ²T))`. A terminal spot outside the safe region has certainly hit. This conditional expectation avoids time-grid monitoring error and uses the same sample for the knock-in and knock-out legs.
+
+The continuous reference uses the reflected Gaussian density. It integrates the original and reflected laws over the terminal payoff region. It prices the smaller leg directly to preserve precision and uses in–out parity for the larger leg. Near barrier contact, where the reflected terms nearly cancel, it integrates the positive killed density instead. [Broadie, Glasserman and Kou on monitoring conventions](https://www.columbia.edu/~mnb2/broadie/Assets/bgk_mf.pdf)
+
+The following down-and-out call uses the inputs from Table 2.1 of that paper. The spot and strike are $100, with a $97 barrier, 0.2 years to expiry, a 10% rate, zero dividend yield and 30% volatility. The formula gives $3.059563, versus the published $3.060. Continuous bridge Monte Carlo gives $3.061630 with a standard error of $0.006154. Each discrete run below uses 600,000 paths in antithetic pairs and seed 42. The differences are measured relative to the continuous formula.
+
+| Future monitoring dates | Knock-out estimate (USD) | Standard error (USD) | Difference from continuous (USD) |
+| ---: | ---: | ---: | ---: |
+| 1 | 6.345213 | 0.008504 | 3.285649 |
+| 5 | 5.173657 | 0.009545 | 2.114094 |
+| 25 | 4.095001 | 0.009640 | 1.035437 |
+| 50 | 3.818052 | 0.009572 | 0.758489 |
+| 100 | 3.615135 | 0.009511 | 0.555571 |
+| 250 | 3.426162 | 0.009422 | 0.366599 |
+
+The published 50-date value is $3.834. Its difference from the 600,000-path estimate is about 1.67 standard errors. The 50-date monitoring gap exceeds the Monte Carlo error by a wide margin. It measures the change in contract value when crossings between dates are allowed to pass undetected.
+
+Independent two-dimensional Gaussian quadrature checked irregular monitoring at 0.32 and 1 year for up and down contracts and both payoff types. The largest discrepancy was $0.01752 with a standard error of $0.03151 for that case. Run `python -m pytest tests/test_barrier.py` to reproduce the pricing, monitoring and edge-case checks.

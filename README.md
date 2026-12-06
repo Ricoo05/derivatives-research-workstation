@@ -91,6 +91,19 @@ print(estimate.value, estimate.confidence_interval)
 
 The Asian laboratory exposes equally spaced fixings and Brownian bridge or chronological path generation. The European and basket laboratories offer Sobol comparisons. The same settings apply to `european_rqmc` and `basket_rqmc`. Interval estimates use independent scramble means. [Validation and path-count comparison](docs/validation.md#randomized-sobol-pricing)
 
+## Compare barrier monitoring
+
+```python
+from finos_core.barrier import barrier_mc, continuous_barrier_price
+
+contract = (100, 100, 1, 0.05, 0.01, 0.20, 90)
+continuous = continuous_barrier_price(*contract, direction="down")
+quarterly = barrier_mc(*contract, direction="down", monitoring_times=[0.25, 0.5, 0.75, 1])
+print(continuous.knock_out, quarterly.knock_out.value)
+```
+
+The continuous and discrete inputs represent different monitoring conventions for zero-rebate European barriers. [Independent benchmarks and monitoring gap](docs/validation.md#barrier-monitoring)
+
 ## Verification
 
 ```text
