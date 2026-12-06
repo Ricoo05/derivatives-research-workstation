@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -11,6 +11,7 @@ const hist=(x:number[],name:string)=>({type:'histogram',x,name,nbinsx:35,marker:
 export function Views({bundle}:{bundle:Result}){
  const [tenor,setTenor]=useState(.5);const [variance,setVariance]=useState(false);
  const mod=bundle.spec.module,d=bundle.result;
+ if(mod==='basket')return <BasketView result={d as BasketResult}/>;
  if(mod==='workbench'){
  const w=d as Workbench;const series=variance?w.variance:w.paths;const colors=['#8ea9e2','#5f9c9b','#a59cce','#c59f72','#71a7c5','#83b794'];
  const {spot,model}=bundle.spec.settings;
@@ -86,6 +87,36 @@ function LongstaffSchwartz({p}:{p:LSMEstimate}){
    ]}/>
    <p>Exercise is allowed at time zero and at each equally spaced date through expiry. The PDE allows continuous exercise. The interval measures sampling error for the fitted policy.</p>
  </Panel>
+}
+function BasketView({result}:{result:BasketResult}){
+ const e=result.estimate;
+ return <>
+   <Panel title="Arithmetic basket valuation" tag="USD per basket" wide>
+     <Table headers={['Measure','Result']} rows={[
+       ['Arithmetic basket price',e.value],
+       ['Geometric basket reference',e.geometric_reference],
+       ['Estimation method',e.method==='monte_carlo'?'Antithetic Monte Carlo':e.method==='analytical'?'Single-asset formula':'Deterministic payoff'],
+       ['Conditional 95% interval',e.confidence_interval?e.confidence_interval.map(x=>num(x)).join(' to '):'Unavailable for this sample'],
+     ]}/>
+   </Panel>
+   <Panel title="Correlated asset paths" tag="One joint realization">
+     <Chart data={result.spot_paths.map((p,i)=>line(result.times,p,'Asset '+(i+1),
+       ['#84a9ef','#81b99e','#e3b46f','#baa0cf','#72c4cb','#cf9a8d'][i]))} x="Time · years" y="Normalized spot"/>
+   </Panel>
+   <Panel title="Simulation diagnostics">
+     <Table headers={['Measure','Result']} rows={[
+       ['Independent valuation observations',num(e.observations,0)],
+       ['Pilot paths used',num(e.pilot_paths,0)],
+       ['Correlation rank',num(result.correlation_rank,0)],
+       ...(e.valuation_paths>0?[
+         ['Unadjusted estimate (USD)',e.raw_value],
+         ['Unadjusted standard error (USD)',e.raw_standard_error],
+         ['Adjusted standard error (USD)',e.standard_error],
+         ['Geometric control coefficient',e.control_coefficient],
+       ]:[]),
+     ]}/>
+   </Panel>
+ </>
 }
 function FFTStrip({p}:{p:FFTComparison}){
  const reference={Heston:'Gauss–Legendre',BSM:'Black–Scholes–Merton',Merton:'Poisson series'}[p.model];

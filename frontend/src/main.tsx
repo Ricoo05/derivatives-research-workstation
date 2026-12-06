@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,names,num,hestonSchemes,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {BasketInputs} from './BasketInputs';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -10,13 +11,13 @@ import './style.css';
 type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
-const letters=['⌁','▥','▦','≋','Σ','◇','↘','▤','▥','§'];
+const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','▤','▥','§'];
 type NumericKey={ [K in keyof Settings]-?:Settings[K] extends number?K:never }[keyof Settings];
 const fields:Partial<Record<NumericKey,string>>={spot:'Spot (USD)',strike:'Strike (USD)',years:'Maturity (years)',rate:'Risk-free rate',dividend:'Dividend yield',vol:'BSM volatility',kappa:'Mean reversion κ',theta:'Long-run variance θ',xi:'Vol of vol ξ',rho:'Correlation ρ',v0:'Initial variance v₀',seed:'Random seed',steps:'Time steps',paths:'Pricing paths',confidence:'Confidence level',physical_vol:'Scenario volatility',days:'Horizon (days)',shock:'Spot shock',vol_shock:'Volatility shock',costs:'Costs (bp)'};
 const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
-const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed']};
+const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed']};
 const americanMonteCarloDefaults:AmericanMonteCarlo={steps:50,training_paths:32768,valuation_paths:65536};
 const americanMonteCarloFields=[
  {key:'steps',label:'Exercise intervals',min:2,max:128},
@@ -84,7 +85,7 @@ function App(){
    </select>
  </label>}
  {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
- {['workbench','pricing','hedging'].includes(page)&&<label>{page==='pricing'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
+ {['workbench','pricing','hedging','basket'].includes(page)&&<label>{page==='pricing'||page==='basket'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
  {page==='calibration'&&<h3>Initial parameter guess</h3>}
  {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
@@ -96,6 +97,7 @@ function App(){
        else set(k,e.target.valueAsNumber);
      }}/></label>
  })}
+ {page==='basket'&&settings.basket&&<BasketInputs basket={settings.basket} onChange={value=>set('basket',value)}/>}
  {page==='pricing'&&!americanPricing&&<fieldset><legend>FFT strike comparison</legend>
    <label>FFT model<select value={fft?.model??'off'} onChange={e=>{
      const model=e.target.value;

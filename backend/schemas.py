@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from finos_core.merton import MertonJumps
 
@@ -31,7 +31,23 @@ class FFTSettings(StrictModel):
     points: Literal[4096, 8192, 16384] = 8192
     damping: float = Field(1.5, ge=.2, le=4)
 
+class BasketAsset(StrictModel):
+    spot: float = Field(ge=1, le=10000)
+    dividend: float = Field(ge=0, le=.2)
+    vol: float = Field(ge=0, le=1)
+    quantity: float = Field(ge=0, le=1000)
+
+class BasketSettings(StrictModel):
+    assets: list[BasketAsset] = Field(default_factory=lambda: [
+        BasketAsset(spot=95, dividend=.01, vol=.22, quantity=.45),
+        BasketAsset(spot=110, dividend=.025, vol=.34, quantity=.55),
+    ], min_length=2, max_length=6)
+    correlation: list[Annotated[list[float], Field(min_length=2, max_length=6)]] = Field(
+        default_factory=lambda: [[1., .55], [.55, 1.]], min_length=2, max_length=6,
+    )
+
 class Settings(HestonParameters):
+    basket: BasketSettings = Field(default_factory=BasketSettings)
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
     model:Literal["Heston","GBM","Merton"]="Heston"
     jump_intensity: float = Field(.6, ge=0, le=50)
@@ -71,7 +87,7 @@ class Settings(HestonParameters):
     costs:float=Field(2,ge=0,le=100)
     positions:list[Position]=Field(default_factory=lambda:[Position(strike=100,years=1,quantity=10),Position(strike=95,years=.5,call=False,quantity=-6)],min_length=1,max_length=100)
 
-Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging"]
+Module=Literal["workbench","pricing","surface","calibration","risk","scenario","hedging","basket"]
 class Run(StrictModel):
     module:Module="workbench"
     settings:Settings=Field(default_factory=Settings)

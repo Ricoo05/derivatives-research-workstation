@@ -32,7 +32,7 @@ def run(spec:Run):
         json.dumps(result,allow_nan=False)
     except (ValueError,OverflowError,ArithmeticError) as e:
         raise HTTPException(422,str(e)) from e
-    engine = ENGINE
+    engine = 'NumPy basket simulation' if spec.module == 'basket' else ENGINE
     if spec.module == "pricing" and spec.settings.exercise_style == "american":
         engine = "SciPy finite differences"
         if spec.settings.american_mc is not None:

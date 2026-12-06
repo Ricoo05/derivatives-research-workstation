@@ -86,6 +86,43 @@ def accept(page, url, screenshots):
     expect(page.get_by_role("combobox", name="Heston scheme")).to_be_hidden()
     capture(page, screenshots / "workbench-merton.png")
 
+    basket = navigation("Basket laboratory", "basket", "Arithmetic basket valuation")["result"]
+    assert basket["estimate"]["confidence_interval"]
+    expect(page.get_by_role("heading", name="Correlated asset paths")).to_be_visible()
+    page.get_by_label("Correlation 1 and 2").fill("-.4")
+    page.get_by_role("button", name="Add asset").click()
+    page.get_by_label("Correlation 1 and 3").fill(".95")
+    page.get_by_label("Correlation 2 and 3").fill(".95")
+    with page.expect_response("**/api/run") as invalid:
+        page.get_by_role("button", name="Run calculation").click()
+    assert invalid.value.status == 422
+    expect(page.get_by_role("alert")).to_contain_text("positive semidefinite")
+    page.get_by_role("button", name="Remove asset 3").click()
+    with page.expect_response("**/api/run") as repriced:
+        page.get_by_role("button", name="Run calculation").click()
+    assert repriced.value.ok, repriced.value.json()
+    replay_target = repriced.value.json()["result"]
+    assert replay_target["estimate"]["value"] < basket["estimate"]["value"]
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "basket.png")
+    for width,height in ((1920,1080), (1366,768), (820,1180), (390,844)):
+        page.set_viewport_size({"width":width, "height":height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width":1440, "height":900})
+    with page.expect_response("**/api/experiments") as saved_basket:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_basket.value.status == 201
+    basket_id = saved_basket.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_basket:
+        page.locator(".entry").filter(has_text=basket_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_basket.value.json()["result"] == replay_target
+    with page.expect_download() as basket_download:
+        page.get_by_role("button", name="Export result").click()
+    exported_basket = json.loads(basket_download.value.path().read_text(encoding="utf8"))
+    assert exported_basket["result"] == replay_target
+    assert exported_basket["spec"]["settings"]["basket"]["correlation"] == [[1.,-.4],[-.4,1.]]
+
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
     # separately from a five-standard-error statistical regression threshold.

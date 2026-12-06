@@ -77,7 +77,7 @@ estimate = arithmetic_basket_mc(market, [0.45, 0.55], strike=102, t=1.25)
 print(estimate.value, estimate.standard_error)
 ```
 
-Quantities are fixed shares per basket unit. The estimate includes the sampling error and an analytical geometric-basket control price. [Independent quadrature and control variate results](docs/validation.md#correlated-gbm-and-basket-valuation)
+The basket laboratory edits two to six underlyings and their pair correlations, then shows the valuation, sampling diagnostics and a joint path realization. Quantities are fixed shares per basket unit. The estimate includes the sampling error and an analytical geometric-basket control price. [Independent quadrature and control variate results](docs/validation.md#correlated-gbm-and-basket-valuation)
 
 ## Verification
 

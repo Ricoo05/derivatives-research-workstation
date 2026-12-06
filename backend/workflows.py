@@ -4,6 +4,8 @@ from functools import lru_cache
 import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
+from finos_core.basket import arithmetic_basket_mc
+from finos_core.multiasset import CorrelatedGBM
 from finos_core.fft import bsm_fft,heston_fft,merton_fft
 from finos_core.merton import merton_series
 from finos_core.heston import surface,calibrate,heston_calls
@@ -102,7 +104,27 @@ def fft_comparison(c):
         **diagnostics,
     )
 
+def basket_pricing(c):
+    assets = c.basket.assets
+    spots = np.array([a.spot for a in assets])
+    model = CorrelatedGBM(
+        spots, c.rate, [a.dividend for a in assets], [a.vol for a in assets], c.basket.correlation,
+    )
+    estimate = arithmetic_basket_mc(
+        model, [a.quantity for a in assets], c.strike, c.years, c.call, paths=c.paths, seed=c.seed,
+    )
+    # A separate joint realization illustrates the asset moves on the time grid.
+    sample = model.paths(c.years, 64, 1, c.seed + 1)[:, 0, :]
+    return dict(
+        estimate=asdict(estimate), correlation_rank=model.rank,
+        times=np.linspace(0, c.years, 65).tolist(),
+        spot_paths=(100*sample/spots).T.tolist(),
+    )
+
+
 def execute(module,c):
+    if module == "basket":
+        return basket_pricing(c)
     if module=="pricing":
         if c.exercise_style=="american":
             return american_pricing(c)

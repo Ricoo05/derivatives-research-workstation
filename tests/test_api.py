@@ -177,3 +177,39 @@ def test_workbench_merton_paths_and_replay(monkeypatch, tmp_path):
     assert restored["result"] == result
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
     assert client.post("/api/run", json={"settings": {"jump_intensity": -1}}).status_code == 422
+
+
+def test_basket_matches_quadrature_and_replays(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "basket", "settings": {"rate": .04, "strike": 102, "years": 1.25}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["engine"] == "NumPy basket simulation"
+    result = payload["result"]
+    assert result["correlation_rank"] == 2
+    assert len(result["spot_paths"]) == 2 and len(result["times"]) == 65
+    estimate = result["estimate"]
+    assert abs(estimate["value"] - 13.422881019595344) < 5*estimate["standard_error"]
+    assert estimate["standard_error"] < estimate["raw_standard_error"]
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_basket_rejects_indefinite_and_accepts_singular_correlation():
+    assets = [
+        {"spot": 100, "dividend": .01, "vol": .2, "quantity": .4},
+        {"spot": 105, "dividend": .02, "vol": .3, "quantity": .4},
+        {"spot": 110, "dividend": .01, "vol": .2, "quantity": .2},
+    ]
+    spec = {"module": "basket", "settings": {"paths": 1024, "basket": {
+        "assets": assets, "correlation": [[1, .8, .8], [.8, 1, -.8], [.8, -.8, 1]],
+    }}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 422 and "semidefinite" in response.json()["detail"]
+    spec["settings"]["basket"]["correlation"] = [[1, 1, 1]]*3
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200 and response.json()["result"]["correlation_rank"] == 1
