@@ -50,6 +50,10 @@ def geometric_basket_price(model, weights, strike, t, call=True):
     return _geometric_price(model, weights, total, strike, t, call)
 
 
+def _arithmetic_payoff(log_spots, quantities, strike, sign, discount):
+    return discount*np.maximum(sign*(np.exp(log_spots) @ quantities - strike), 0.)
+
+
 def _path_counts(paths, pilot, antithetic):
     try:
         paths, pilot = index(paths), index(pilot)
@@ -95,7 +99,7 @@ def arithmetic_basket_mc(
     pilot_seed, valuation_seed = np.random.SeedSequence(seed).spawn(2)
 
     def payoff(log_spots, use_control):
-        arithmetic = discount*np.maximum(sign*(np.exp(log_spots) @ quantities - strike), 0.)
+        arithmetic = _arithmetic_payoff(log_spots, quantities, strike, sign, discount)
         geometric = None
         if use_control:
             geo_spot = np.exp(log_total + log_spots @ geometric_weights)

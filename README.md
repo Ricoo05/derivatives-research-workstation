@@ -79,6 +79,18 @@ print(estimate.value, estimate.standard_error)
 
 The basket laboratory edits two to six underlyings and their pair correlations, then shows the valuation, sampling diagnostics and a joint path realization. Quantities are fixed shares per basket unit. The estimate includes the sampling error and an analytical geometric-basket control price. [Independent quadrature and control variate results](docs/validation.md#correlated-gbm-and-basket-valuation)
 
+## Compare randomized Sobol pricing
+
+```python
+from finos_core.rqmc import SobolSettings, asian_rqmc
+
+estimate = asian_rqmc(100, 100, [0.25, 0.5, 0.75, 1], 0.05, 0.01, 0.2,
+                      settings=SobolSettings(points_per_scramble=4096, scrambles=16))
+print(estimate.value, estimate.confidence_interval)
+```
+
+The same settings apply to `european_rqmc` and `basket_rqmc`. Interval estimates use independent scramble means. [Validation and path-count comparison](docs/validation.md#randomized-sobol-pricing)
+
 ## Verification
 
 ```text

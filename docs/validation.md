@@ -169,3 +169,21 @@ This test uses spots $95 and $110, quantities 0.45 and 0.55, volatilities 22% an
 | 0.55 | Put | 9.590721 | 9.592377 | 0.003008 | 0.033904 |
 
 At correlation 0.55, a one-million-path valuation gave $13.423081 for the call with a standard error of $0.002043 and conditional interval [$13.419076, $13.427085]. Its unadjusted standard error was $0.017421. The local Windows median was 33.75 ms over five timed runs after one warm-up, with OpenBLAS limited to one thread. The valuation streams batches independently of the total path count. The numerical checks are executable with `python -m pytest tests/test_basket.py`.
+
+## Randomized Sobol pricing
+
+The engine uses independent linear-matrix scrambles with digital shifts. Each scramble draws a contiguous Sobol prefix with a power-of-two length. The Gaussian transform evaluates 52-bit cell midpoints, which keeps the inverse CDF away from 0 and 1. The pricer uses the scramble means as the observations for its standard error and Student t interval. A simulation with too few nonzero scramble means or zero dispersion reports no interval. The reference tests compare the batched engine with single-call Sobol prefixes, and recompute the standard error and interval directly from the saved replicate means. [SciPy Sobol algorithm](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.qmc.Sobol.html) · [L’Ecuyer, Nakayama, Owen and Tuffin on RQMC intervals](https://www.informs-sim.org/wsc23papers/037.pdf)
+
+European payoffs use exact terminal GBM. Arithmetic baskets order the Gaussian factors by decreasing variance of the active log assets. Arithmetic Asian pricing supports future fixings on irregular dates and settles at the last fixing. Its default Brownian bridge draws the terminal shock first and then fills the dates recursively in order of available conditional variance. A deterministic covariance check verifies the bridge against `Cov(W_s, W_t) = min(s, t)`. The alternative uses chronological increments.
+
+The table compares 32 independent runs using seeds 100–131. Each Sobol run uses 16 scrambles with 4,096 points each. Each antithetic run uses the same 65,536 payoff evaluations without a control variate. The European call has $100 spot and strike, rate 5%, yield 1%, volatility 20% and maturity one year. The Asian call uses those same inputs and averages fixings at 0.27 and 1 year. The basket is the correlation 0.55 call from the preceding study.
+
+| Contract | Reference (USD) | Sobol RMSE (USD) | Antithetic RMSE (USD) | Mean Sobol standard error (USD) | Nominal 95% interval coverage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| European call | 9.826298 | 0.000581 | 0.041335 | 0.000663 | 31/32 |
+| Basket call | 13.422881 | 0.001918 | 0.060035 | 0.001655 | 31/32 |
+| Two-fixing Asian call | 6.505951 | 0.000387 | 0.030382 | 0.000371 | 29/32 |
+
+European pricing uses a closed-form reference. The basket and Asian references use separate adaptive conditional quadrature. At 1,024 points per scramble, coverage was 30/32 for each case and Sobol RMSE was $0.002889, $0.007764 and $0.001703 respectively. These coverage counts describe the tested contracts and seeds. The interval is an approximation, especially for rare payoffs or skewed scramble-level estimates.
+
+For the same one-year strike and market inputs with 16 evenly spaced Asian fixings, the 32-seed experiment at 1,024 points per scramble gave an across-run standard deviation of $0.008915 with chronological increments and $0.003225 with the bridge. The corresponding mean reported standard errors were $0.007899 and $0.002576. Run `python -m pytest tests/test_rqmc.py` to repeat the pricing, interval and covariance checks.
