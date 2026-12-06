@@ -30,6 +30,7 @@ jobs:
       - run: python -m pytest --cov=finos_core --cov-report=term-missing
       - run: python -m research.build_notebooks --execute
       - run: npm ci --prefix frontend
+      - run: npm audit --prefix frontend --audit-level=high
       - run: npm run build --prefix frontend
       - run: python -m playwright install --with-deps chromium
       - run: python -m scripts.browser_acceptance

@@ -37,3 +37,10 @@ The mandatory core in section 53 takes priority. Secondary models, advanced inst
 ## Linux native checkpoint
 
 Validated commit `c13e339` with 67 passing Python tests, including live QuantLib, and one passing CTest in both Release and ASan/UBSan builds. The Linux evidence and timings are in [validation](validation.md#linux-native-validation). Next release tasks include the dependency and license review, publication hygiene, and GitHub CI. Broader model and portfolio coverage remains open.
+
+## Release audit and risk backtesting
+
+- Added unconditional coverage, first-order independence and joint coverage to the rolling VaR notebook. The clustered-exception fixture rejects independence despite achieving the nominal exception rate.
+- Passed 48 portable Python tests with 21 QuantLib skips and 93% core Python statement coverage. All ten notebooks ran in fresh kernels. The Windows portable build passed the 14 browser workflows and five viewport checks.
+- Updated Vite from 7.3.6 to 7.3.8 after npm reported five advisories under the Vite dependency. The second npm scan and the audit of pinned installed Python distributions reported zero known vulnerabilities. Added the npm check to the existing CI workflow and documented dependency licenses.
+- Scanned tracked history for common credential signatures and sensitive filenames. GitHub CLI still lacks an authenticated session for pushing the reviewed commits. A public repository and its CI remain pending.

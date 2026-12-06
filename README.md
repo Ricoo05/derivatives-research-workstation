@@ -64,3 +64,5 @@ python -m research.render_report
 ```
 
 Run those commands from the repository root. Select `FINOS_ENGINE=numpy` to reproduce the portable checkpoint. Use `FINOS_ENGINE=native` on a compatible runner to require C++ and execute the native performance comparison. Notebook sources have clean output cells. The execution command evaluates each one in a fresh local kernel. For interactive use, start Jupyter from the repository root with a kernel from the same environment.
+
+The project source is available under the [MIT License](LICENSE). Dependencies retain their respective licenses. [Dependency notices](docs/dependencies.md)
