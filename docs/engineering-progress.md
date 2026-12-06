@@ -60,3 +60,9 @@ Added a multi-stage image that compiles the native wheel and frontend, includes 
 ## Same-host benchmark harness
 
 The native benchmark now schedules C++ with one and four workers alongside NumPy on the same host. Outputs identify the numerical engine per workload and preserve all five timed samples, Monte Carlo errors and calibration diagnostics. The portable run completed all 11 workloads, repeated invocations kept independent result lists, and the benchmark view rendered the archived data on a narrow screen. The updated three-way comparison still needs a native Linux execution.
+
+## American option PDE
+
+The Python pricing library now supports continuous American exercise under flat Black–Scholes–Merton inputs. Ten new tests cover grid refinement against a binomial tree, an external fixed-point exercise premium, an analytical European limit, immediate exercise, deterministic exercise, policy coupling and mesh rejection. The full portable suite passed 58 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Convergence table and reference inputs](validation.md#american-exercise)
+
+Next, add exercise style to the pricing API and workstation. Preserve European defaults for saved experiments, identify each solver in the results and verify the American put end to end. Longstaff–Schwartz valuation remains a separate numerical milestone.

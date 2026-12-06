@@ -31,6 +31,14 @@ print(ENGINE, price(contract), estimate, standard_error)
 
 The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates GBM or full-truncation Heston paths. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk, stress and hedging use a single underlying and USD reporting.
 
+The Python library also prices American calls and puts with flat rates, constant volatility and a continuous dividend yield. The example below values a one-year put at approximately $6.08505 per unit on the default grid. [Grid refinement and independent references](docs/validation.md#american-exercise)
+
+```python
+from finos_core.pde import american_pde
+
+put = american_pde(s=100, k=100, t=1, r=0.05, q=0, v=0.20, call=False)
+```
+
 ```mermaid
 flowchart LR
   UI[React and Plotly] --> API[FastAPI]

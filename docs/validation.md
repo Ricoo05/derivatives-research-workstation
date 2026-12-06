@@ -54,3 +54,21 @@ At 97.5% confidence, the rolling synthetic study recorded 21 exceptions in 750 f
 | Conditional coverage | 1.485 | 0.476 |
 
 The unconditional test uses all observations. Independence and joint coverage condition on the initial observation and use the same 749 transitions. Sparse consecutive exceptions and overlapping estimation windows limit interpretation of the asymptotic p-values. A separate regression fixture with five clustered exceptions in 100 forecasts has the nominal 5% exception rate and rejects independence at the 0.1% level. [Executable backtest](../research/notebooks/risk-backtest.ipynb) · [Evaluating interval forecasts](https://users.ssc.wisc.edu/~behansen/718/Christoffersen1998.pdf)
+
+## American exercise
+
+The Python solver uses backward Euler in time and centered differences in log spot. At each time step it solves the coupled equations for exercise and continuation by policy iteration. For price vector `u`, exercise payoff `g`, tridiagonal matrix `A` and right-hand side `b`, the nodewise acceptance criterion is `abs(min(Au − b, u − g)) ≤ 2e−12 × (strike + abs(b))`. This checks the algebraic solve. The grid comparisons below measure the additional discretization error. [Reisinger and Witte on policy iteration for American options](https://doi.org/10.1137/110823328)
+
+Each contract below has a $100 strike and one year to maturity. A separate Cox–Ross–Rubinstein implementation supplied the reference by averaging prices from 4,096 and 4,097 steps to reduce even–odd oscillation. Using 2,048 and 2,049 steps instead changed the references by at most $0.000264. The four error columns are absolute differences per unit in USD. Each grid uses equal counts of time and log-spot intervals.
+
+| Contract (spot, rate, yield, volatility) | Tree reference | 100 | 200 | 400 | 800 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Put ($100, 5%, 0%, 20%) | 6.090458 | 0.040960 | 0.014022 | 0.005410 | 0.002353 |
+| Call ($100, 3%, 8%, 25%) | 7.838853 | 0.058503 | 0.019458 | 0.007289 | 0.003098 |
+| Call ($110, −2%, 0%, 20%) | 13.319175 | 0.028182 | 0.009398 | 0.005652 | 0.002477 |
+
+An external fixed-point benchmark gives an early-exercise premium of $0.238660 for a one-year put with $100 spot, $95 strike, 7.5% rate, 5% dividend yield and 25% volatility. The 800-interval PDE price less the analytical European price gave $0.235989. Regression thresholds are one cent on the default grid and half a cent on the finer grid for the three tree cases, and half a cent for the external premium. These thresholds apply to the tested contracts. [QuantLib standard American put benchmark](https://github.com/lballabio/QuantLib/blob/master/test-suite/americanoption.cpp#L2066)
+
+The terminal value is intrinsic. Far from the strike, the boundary uses the largest discounted payoff achievable by exercising along the deterministic carry path. At zero volatility that calculation is exact, including when the optimal exercise time lies inside the contract term. The solver rejects drift-dominated spatial grids and time steps that lose strict diagonal dominance. Cash dividends and time-dependent model parameters are outside this solver's scope.
+
+Run `python -m pytest tests/test_american_pde.py` to repeat the comparisons, immediate-exercise cases, deterministic limits, grid checks and coupled exercise test.
