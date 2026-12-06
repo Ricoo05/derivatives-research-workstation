@@ -56,3 +56,7 @@ The source archive now carries the public C++ headers needed when a consumer com
 ## Container deployment
 
 Added a multi-stage image that compiles the native wheel and frontend, includes frontend license notices, and runs the workstation with an unprivileged user. Compose publishes the workstation on loopback and preserves the experiment database in a named volume. The HTTP smoke test passed against the portable Windows server before and after a restart using the same database. The Compose and workflow YAML parsed successfully. The native image build and volume recreation check await GitHub Actions because Docker is unavailable on the workstation.
+
+## Same-host benchmark harness
+
+The native benchmark now schedules C++ with one and four workers alongside NumPy on the same host. Outputs identify the numerical engine per workload and preserve all five timed samples, Monte Carlo errors and calibration diagnostics. The portable run completed all 11 workloads, repeated invocations kept independent result lists, and the benchmark view rendered the archived data on a narrow screen. The updated three-way comparison still needs a native Linux execution.

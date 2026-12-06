@@ -27,7 +27,7 @@ function App(){
  const [busy,setBusy]=useState(true);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const [palette,setPalette]=useState(false);const [query,setQuery]=useState('');
  const [history,setHistory]=useState<{id:string;module:Module;created:string}[]>([]);
- const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;median_ms:number}[]}>();
+ const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
  const serial=useRef(0);
  const modulePage=page in names;
  async function compute(p:Module,s:Settings){const id=++serial.current;setBusy(true);setError('');setNotice('');
@@ -80,7 +80,13 @@ function App(){
  <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?'Fit Heston model':page==='workbench'?'Run simulation':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?'Full-truncation Euler':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
- {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}><table><thead><tr><th>Workload</th><th>Size</th><th>Median runtime (ms)</th></tr></thead><tbody>{bench.rows.map((r,i)=><tr key={i}><td>{r.workload}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td></tr>)}</tbody></table></Panel>}
+ {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>
+   <div className="scroll"><table><thead><tr>
+     <th>Workload</th><th>Engine</th><th>Worker setting</th><th>Size</th><th>Median runtime (ms)</th>
+   </tr></thead><tbody>{bench.rows.map((r,i)=><tr key={i}>
+     <td>{r.workload}</td><td>{r.engine??'—'}</td><td>{r.workers??'—'}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td>
+   </tr>)}</tbody></table></div>
+ </Panel>}
  {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>European exercise, flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices use the same Black–Scholes–Merton contract. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
  </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?'Seed '+current.spec.settings.seed+'　·　'+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>

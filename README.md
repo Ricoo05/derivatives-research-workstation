@@ -49,10 +49,12 @@ ctest --test-dir build -C Release --output-on-failure
 python -m pytest --cov=finos_core
 python -m playwright install chromium
 python -m scripts.browser_acceptance
-python -m scripts.benchmark
+python -m scripts.benchmark --output .local/benchmark.json
 ```
 
 The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Validation results and test logs](docs/validation.md) · [Windows samples](benchmarks/results.json) · [Linux native samples](benchmarks/linux-native-c13e339.json) · [Engineering progress](docs/engineering-progress.md)
+
+With `FINOS_ENGINE=native`, the benchmark runs C++ and NumPy antithetic Monte Carlo on the same host, with fixed inputs and five timings per configuration. The estimates use different pseudorandom streams and are compared with the same analytical price. Omitting `--output` updates the workstation's benchmark data.
 
 To verify the Python release artifacts, install `build==1.6.1` and run `python -m build`. The builder creates a source archive, then compiles the native wheel from that archive. CI installs that wheel before running the tests. The wheel contains the numerical library. The workstation also uses the backend and UI in the Git checkout.
 
