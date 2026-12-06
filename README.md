@@ -43,6 +43,8 @@ Turn on Longstaff–Schwartz in the pricing laboratory to compare the PDE with a
 
 Python users can also select `scheme="qe_m"` on `finos_core.processes.paths` or `terminal_paths` for martingale-corrected Heston quadratic-exponential simulation. [Variance moments and option price comparisons](docs/validation.md#heston-quadratic-exponential-simulation)
 
+Use `finos_core.fft.bsm_fft` or `heston_fft` to price European calls or puts across a strike grid at one maturity. [Carr–Madan grid study and benchmarks](docs/validation.md#carrmadan-fft)
+
 ```mermaid
 flowchart LR
   UI[React and Plotly] --> API[FastAPI]

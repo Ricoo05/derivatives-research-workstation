@@ -111,3 +111,24 @@ The one-year stress grid uses the same stress parameters, $100 spot and strike, 
 At 16 steps, the absolute discrepancies from the transform were $1.091186 for full truncation and $0.003200 for QE-M. Those runs took 0.75 s and 1.65 s respectively on the local Windows workstation, measured once per configuration. At finer QE-M grids the differences are comparable to sampling error, so this run does not establish an empirical convergence order. Terminal simulation uses memory proportional to path count and is sampled by the same transitions as the full-history API.
 
 Run `python -m pytest tests/test_heston_qem.py` for the regression checks. They include the published QuantLib cached price and transform comparisons at three strikes across moderate, high-vol-of-vol and positive-correlation cases. [QuantLib Heston cached-price fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404)
+
+## Carr–Madan FFT
+
+The FFT prices a single maturity on a grid centered on the requested forward log-moneyness, `log(K/F)`. The transform uses trapezoidal weights, with frequency spacing η and log-strike spacing 2π/(Nη). The algorithm interpolates the damped prices by cubic spline before undoing the exponential damping and converting to USD. Calls use positive α. Puts use α below −1 and their own contour, which avoids cancellation from put–call subtraction. For Heston, the code checks the real moment of order α + 1 against the Riccati explosion horizon. It rejects grids whose in-the-money periodic alias bound exceeds 1e−8 of the prepaid forward for calls or discounted strike for puts. The opposite tail, frequency cutoff and interpolation remain sources of error. The solver rejects material violations of the static price bounds at each requested strike. [Carr and Madan, 1999](https://engineering.nyu.edu/sites/default/files/2018-08/CarrMadan2_0.pdf) · [Lord and Kahl on complex logarithms](https://doi.org/10.1111/j.1467-9965.2010.00416.x)
+
+For a short-dated Black–Scholes–Merton call strip with spot $100, maturity 0.05 years, 4% rate, 1% yield, 23% volatility and strikes 82, 91.2, 96.7, 99.8, 102.7, 108.2 and 117, changing N at η = 0.0625 and damping 1.5 gave these differences from closed form:
+
+| FFT points | Maximum absolute difference (USD) |
+| ---: | ---: |
+| 2,048 | 0.007500 |
+| 4,096 | 0.000121 |
+| 8,192 | 0.00001612 |
+| 16,384 | 0.00000061 |
+
+Increasing N raises the frequency cutoff and tightens the strike spacing in this comparison. At damping 0.3, halving η and doubling N keeps both the cutoff and strike spacing approximately fixed while doubling the log-strike period. The maximum difference stayed at $0.00001734 in this case. The grid test also rejects a coarser spacing that would have generated a large alias from the in-the-money tail.
+
+For one $100 at-the-money one-year call with 5% rate, 1% yield and 20% volatility, closed form and default FFT both gave $9.826298. Crank–Nicolson at 800 spatial and time intervals gave $9.825923. Antithetic Monte Carlo using one million paths and seed 42 gave $9.832156 with a standard error of $0.010382.
+
+On 4,096 equally spaced strikes from $65 to $150, using $100 spot, one year, 3.5% rate, 1.2% yield and Heston parameters `(2, .04, .35, −.65, .05)`, default FFT and 128-node Gauss–Legendre inversion differed by at most $0.00000066. The local Windows medians over five timings after one warm-up, with BLAS and OpenMP capped at one thread, were 3.43 ms for FFT and 26.25 ms for direct quadrature. This dense-grid timing excludes calibration.
+
+Run `python -m pytest tests/test_fft.py` to verify calls and puts against closed form and independently integrated Riccati equations with cosine payoff inversion. The regression cases cover inaccessible damping moments, the zero-discriminant contour limit and the approach to deterministic variance as vol of vol vanishes.

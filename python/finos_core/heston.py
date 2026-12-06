@@ -11,26 +11,66 @@ def nodes(order,cutoff):
     x,w=roots_legendre(order)
     return (x+1)*cutoff/2,w*cutoff/2
 
+def _validate_parameters(params):
+    kappa, theta, xi, rho, v0 = params
+    if not np.isfinite(params).all() or min(kappa, theta, xi, v0) <= 0 or abs(rho) >= 1:
+        raise ValueError("Invalid Heston parameters")
+
+
+def _forward_cf(z, t, params):
+    """Characteristic function of log(S_T / F_0,T) on the selected contour."""
+    kappa, theta, xi, rho, v0 = params
+    b = kappa - rho*xi*1j*z
+    u = z*z + 1j*z
+    d = np.sqrt(b*b + xi*xi*u)
+    # Rationalize b - d when the subtraction would cancel. The decaying
+    # exponential formulation takes the logarithms individually.
+    minus = b - d
+    right = (b.real > 0) & (np.abs(minus) < 1e-8*np.abs(b))
+    minus[right] = -xi*xi*u[right] / (b[right] + d[right])
+    stable = right | (np.abs(d*t) < 1e-7)
+    constant = np.empty_like(d)
+    variance_term = np.empty_like(d)
+    regular = ~stable
+    g = minus[regular] / (b[regular] + d[regular])
+    moved = -np.expm1(-d[regular]*t)
+    decayed = g*np.exp(-d[regular]*t)
+    constant[regular] = minus[regular]*t - 2*(np.log1p(-decayed) - np.log1p(-g))
+    variance_term[regular] = minus[regular]/(xi*xi) * moved/(1 - decayed)
+    # χ = (1-exp(-d*t))/d is finite even where the ratio in g is singular.
+    # Compute t-χ directly near d=0 to retain the small affine term.
+    dt = d[stable]*t
+    small = np.abs(dt) < 1e-4
+    integral = np.empty_like(dt)
+    shortfall = np.empty_like(dt)
+    x = dt[small]
+    shortfall[small] = t*x*(.5 - x/6 + x*x/24)
+    integral[small] = t - shortfall[small]
+    integral[~small] = -t*np.expm1(-dt[~small])/dt[~small]
+    shortfall[~small] = t - integral[~small]
+    shift = .5*minus[stable]*integral
+    small = np.abs(shift) < 1e-4
+    x = shift[small]
+    remainder = np.empty_like(shift)
+    remainder[small] = x*x*(.5 - x/3 + x*x/4)
+    remainder[~small] = shift[~small] - np.log1p(shift[~small])
+    constant[stable] = minus[stable]*shortfall + 2*remainder
+    variance_term[stable] = -.5*u[stable]*integral/(1 + shift)
+    return np.exp(kappa*theta/(xi*xi)*constant + variance_term*v0)
+
+
 def heston_calls(s,strikes,t,r,q,params,order=128,cutoff=180):
-    kappa,theta,xi,rho,v0=params
+    _validate_parameters(params)
     strikes=np.atleast_1d(strikes).astype(float)
-    if (not np.isfinite([s,t,r,q,*params,cutoff]).all() or min(kappa,theta,xi,v0,s,t,cutoff)<=0
-            or abs(rho)>=1 or strikes.ndim!=1 or not strikes.size or not np.isfinite(strikes).all()
+    if (not np.isfinite([s,t,r,q,cutoff]).all() or min(s,t,cutoff)<=0
+            or strikes.ndim!=1 or not strikes.size or not np.isfinite(strikes).all()
             or np.any(strikes<=0) or not isinstance(order,(int,np.integer)) or order<2):
         raise ValueError("Invalid Heston parameters")
     u,w=nodes(order,cutoff)
     forward=s*np.exp((r-q)*t)
-    def cf(z):
-        b=kappa-rho*xi*1j*z
-        d=np.sqrt(b*b+xi*xi*(z*z+1j*z))
-        g=(b-d)/(b+d)
-        e=np.exp(-d*t)
-        A=kappa*theta/xi**2*((b-d)*t-2*(np.log1p(-g*e)-np.log1p(-g)))
-        B=(b-d)/xi**2*(-np.expm1(-d*t))/(1-g*e)
-        return np.exp(A+B*v0)
     phase=np.exp(1j*np.outer(np.log(forward/strikes),u))/(1j*u)
-    p1=.5+(phase*cf(u-1j)).real@w/np.pi
-    p2=.5+(phase*cf(u)).real@w/np.pi
+    p1=.5+(phase*_forward_cf(u-1j,t,params)).real@w/np.pi
+    p2=.5+(phase*_forward_cf(u,t,params)).real@w/np.pi
     calls=np.exp(-r*t)*(forward*p1-strikes*p2)
     if not np.isfinite(calls).all():
         raise ValueError("Heston transform exceeds numerical range")
