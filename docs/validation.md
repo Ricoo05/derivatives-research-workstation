@@ -208,3 +208,24 @@ The following down-and-out call uses the inputs from Table 2.1 of that paper. Th
 The published 50-date value is $3.834. Its difference from the 600,000-path estimate is about 1.67 standard errors. The 50-date monitoring gap exceeds the Monte Carlo error by a wide margin. It measures the change in contract value when crossings between dates are allowed to pass undetected.
 
 Independent two-dimensional Gaussian quadrature checked irregular monitoring at 0.32 and 1 year for up and down contracts and both payoff types. The largest discrepancy was $0.01752 with a standard error of $0.03151 for that case. Run `python -m pytest tests/test_barrier.py` to reproduce the pricing, monitoring and edge-case checks.
+
+## Lookback extrema and monitoring
+
+The lookback library supports European fixed and floating strikes with or without a prior relevant extremum. Fixed calls use the running maximum and fixed puts use the running minimum. Floating calls pay terminal spot less the running minimum. Floating puts pay the running maximum less terminal spot. All contracts include inception and maturity in their monitored period.
+
+The continuous simulation conditions on the terminal log price and draws the required maximum or minimum from its exact Brownian bridge distribution. The independent price calculation integrates the reflected diffusion's extremum tail. For floating strikes it reverses returns under the stock numeraire so the nonnegative payoff ratio can be integrated directly. This also avoids subtracting two large prices when the floating payoff is small. The tests check the inverse bridge law, a half-normal maximum when log drift is zero, and the near-deterministic limit under nonzero carry. [Glasserman on exact conditional extrema](https://ai.stanford.edu/~bangpeng/download/book/Monte_Carlo_Methods_in_Financial_Engineering__--_by_Paul_Glasserman.pdf#page=383)
+
+The floating call with spot $120, prior minimum $100, 0.5 years to maturity, 10% rate, 6% dividend yield and 30% volatility prices at $25.353355 against the published $25.3533. The fixed call and put fixtures also agree within $0.0001 of their published prices. [QuantLib lookback fixtures from Haug and Broadie, Glasserman and Kou](https://github.com/lballabio/QuantLib/blob/master/test-suite/lookbackoptions.cpp#L100)
+
+For the published floating put with spot $100, prior maximum $110, 0.5 years to maturity, 10% rate, zero dividend yield and 30% volatility, continuous tail integration yields $16.846773. Continuous bridge simulation with 600,000 antithetic paths and seed 42 gives $16.842273 with a standard error of $0.008024. The discrete runs use the same path count and seed at equally spaced future dates. [Broadie, Glasserman and Kou, Table 4](https://www.columbia.edu/~sk75/f%26sBGK.pdf)
+
+| Future monitoring dates | Published discrete price (USD) | Discrete estimate (USD) | Standard error (USD) | Continuous minus discrete estimate (USD) |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 13.29955 | 13.301544 | 0.008424 | 3.545229 |
+| 10 | 14.12285 | 14.119812 | 0.008553 | 2.726961 |
+| 20 | 14.80601 | 14.797486 | 0.008606 | 2.049287 |
+| 40 | 15.34459 | 15.323841 | 0.008680 | 1.522932 |
+| 80 | 15.75452 | 15.726759 | 0.008689 | 1.120014 |
+| 160 | 16.05908 | 16.041759 | 0.008724 | 0.805014 |
+
+The 40-date estimate missed the lattice reference by $0.020749, about 2.4 standard errors. The largest discrepancy in the irregular two-date comparisons was $0.009034, with a standard error of $0.014453 in that case. Those comparisons use independent nested Gaussian quadrature over the two terminal increments. Run `python -m pytest tests/test_lookback.py` to reproduce the main checks.

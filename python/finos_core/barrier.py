@@ -1,13 +1,13 @@
 """Single-barrier, zero-rebate European options under flat GBM."""
 from dataclasses import dataclass
-from math import exp, expm1, log, log1p, sqrt
-from operator import index
+from math import exp, expm1, log, sqrt
 
 import numpy as np
 from scipy.integrate import quad
 from scipy.special import log_ndtr
 
 from . import Contract, price
+from ._path_mc import log_ratio, monitoring_grid, normal_interval, simulation_size
 
 
 @dataclass(frozen=True)
@@ -36,12 +36,6 @@ class BarrierSimulation:
     monitoring_dates: int
 
 
-def _log_ratio(x, y):
-    if abs(x-y) <= .5*y:
-        return log1p((x-y)/y)
-    return log(x)-log(y)
-
-
 def _setup(s, k, t, r, q, v, level, direction, call):
     if (not np.isfinite([s, k, t, r, q, v, level]).all() or min(s, k, level) <= 0
             or min(t, v) < 0 or direction not in ("down", "up")):
@@ -51,7 +45,7 @@ def _setup(s, k, t, r, q, v, level, direction, call):
     drift = (r-q)*t - .5*width**2
     if not np.isfinite([width, drift]).all():
         raise ValueError("Barrier model exceeds the numerical range")
-    return side, _log_ratio(level, s), drift, width, price(Contract(s, k, t, r, q, v, call))
+    return side, log_ratio(level, s), drift, width, price(Contract(s, k, t, r, q, v, call))
 
 
 def _log_difference(a, b):
@@ -110,7 +104,7 @@ def continuous_barrier_price(s, k, t, r, q, v, level, call=True, *, direction="d
     if not width or not vanilla:
         return BarrierPrices(vanilla, 0., vanilla)
 
-    log_strike = _log_ratio(k, s)
+    log_strike = log_ratio(k, s)
     log_spot_pv, log_strike_pv = log(s)-r*t, log(k)-r*t
     payoff_lo, payoff_hi = (log_strike, np.inf) if call else (-np.inf, log_strike)
     if side == 1:
@@ -142,25 +136,9 @@ def continuous_barrier_price(s, k, t, r, q, v, level, call=True, *, direction="d
     return BarrierPrices(vanilla-knock_in, knock_in, vanilla)
 
 
-def _monitoring_grid(t, monitoring_times):
-    if monitoring_times is None:
-        return None
-    dates = np.asarray(monitoring_times, dtype=float)
-    if (dates.ndim != 1 or not 1 <= dates.size <= 1024 or not np.isfinite(dates).all()
-            or dates[0] <= 0 or abs(dates[-1]-t) > 4*np.finfo(float).eps*t
-            or np.any(np.diff(dates) <= 0) or (dates.size > 1 and dates[-2] >= t)):
-        raise ValueError("Monitoring dates must be strictly increasing future times ending at maturity")
-    return np.diff(np.r_[0., dates[:-1], t])
-
-
 def _sample_estimate(value, standard_error, positives):
     value, standard_error = float(value), float(standard_error)
-    if positives < 30 or standard_error <= 0:
-        interval = None
-    else:
-        radius = 1.959963984540054*standard_error
-        interval = (value-radius, value+radius)
-    return BarrierPayoffEstimate(value, standard_error, interval)
+    return BarrierPayoffEstimate(value, standard_error, normal_interval(value, standard_error, positives))
 
 
 def barrier_mc(
@@ -169,15 +147,10 @@ def barrier_mc(
 ):
     """Use exact GBM on discrete dates or conditional survival for continuous monitoring."""
     side, barrier, drift, width, vanilla = _setup(s, k, t, r, q, v, level, direction, call)
-    dts = _monitoring_grid(t, monitoring_times)
+    dts = monitoring_grid(t, monitoring_times)
     monitoring = "continuous" if dts is None else "discrete"
     date_count = 0 if dts is None else dts.size
-    try:
-        paths, seed = index(paths), index(seed)
-    except TypeError as exc:
-        raise ValueError("Path count and seed must be integers") from exc
-    if not 64 <= paths <= 10_000_000 or seed < 0 or (antithetic and paths % 2):
-        raise ValueError("Require 64–10 million paths, a nonnegative seed and even antithetic path counts")
+    paths, seed = simulation_size(paths, seed, antithetic)
 
     touched = side*barrier >= 0
     if touched or not width:

@@ -104,6 +104,19 @@ print(continuous.knock_out, quarterly.knock_out.value)
 
 The Barrier laboratory compares the continuous reference with the selected monitoring convention and displays survival probability and the Monte Carlo intervals for both legs. [Independent benchmarks and monitoring gap](docs/validation.md#barrier-monitoring)
 
+## Price a lookback put
+
+```python
+from finos_core.lookback import continuous_lookback_price, lookback_mc
+
+market = (100, 0.5, 0.10, 0, 0.30)
+continuous = continuous_lookback_price(*market, call=False, prior_extremum=110)
+discrete = lookback_mc(*market, call=False, prior_extremum=110, monitoring_times=[0.25, 0.5])
+print(continuous, discrete.value, discrete.standard_error)
+```
+
+Omit the strike for a floating lookback or supply `strike` for a fixed-strike payoff. [Published comparisons and monitoring conventions](docs/validation.md#lookback-extrema-and-monitoring)
+
 ## Verification
 
 ```text
