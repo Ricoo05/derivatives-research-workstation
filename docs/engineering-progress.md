@@ -100,3 +100,7 @@ Local artifacts in the recovery checkout's `.local/release-artifacts` directory:
 | --- | --- |
 | `finos_core_derivatives-0.1.1-cp313-cp313-win_amd64.whl` | `06d1f9908a1635d175cc53183fe64faa6a07679273714e5f86d951cd64040b53` |
 | `finos_core_derivatives-0.1.1.tar.gz` | `b27e2ba5bf916167553c79cf404b2935bf7de5a66eef304f51428abbd34afb7a` |
+
+## Merton jump-diffusion valuation
+
+The Python core now has a Poisson series with payoff-specific truncation bounds, a Carr–Madan transform comparison and exact risk-neutral simulation on a time grid. It matched three published cases to their reported cent precision. Across the three one-year test scenarios and both option types, the largest FFT–series difference was $0.00000001. The portable suite passed 128 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Method, benchmarks and bounds](validation.md#merton-jump-diffusion)

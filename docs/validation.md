@@ -132,3 +132,21 @@ For one $100 at-the-money one-year call with 5% rate, 1% yield and 20% volatilit
 On 4,096 equally spaced strikes from $65 to $150, using $100 spot, one year, 3.5% rate, 1.2% yield and Heston parameters `(2, .04, .35, −.65, .05)`, default FFT and 128-node Gauss–Legendre inversion differed by at most $0.00000066. The local Windows medians over five timings after one warm-up, with BLAS and OpenMP capped at one thread, were 3.43 ms for FFT and 26.25 ms for direct quadrature. This dense-grid timing excludes calibration.
 
 Run `python -m pytest tests/test_fft.py` to verify calls and puts against closed form and independently integrated Riccati equations with cosine payoff inversion. The regression cases cover inaccessible damping moments, the zero-discriminant contour limit and the approach to deterministic variance as vol of vol vanishes.
+
+## Merton jump diffusion
+
+The model uses constant risk-neutral jump intensity λ and independent normal log jumps with mean μ and standard deviation δ. The compensating drift subtracts λ times the mean proportional jump, `exp(μ + δ²/2) − 1`, to preserve the equity forward. Conditional on the jump count, the log stock is Gaussian. Calls can be summed under the stock measure, where the count has mean `λT exp(μ + δ²/2)`. Puts use the risk-neutral count with mean `λT`. In those respective forms the normalized conditional payoffs lie in [0, 1], so the omitted probability times the prepaid stock or discounted strike bounds the corresponding truncation error. The reported bound covers Poisson truncation. Floating-point rounding and FFT approximation have separate effects. [Merton’s 1976 paper](https://doi.org/10.1016/0304-405X(76)90022-2)
+
+The series selects its lower and upper count limits using Poisson tails. A recurrence around the mode keeps weights representable when the probability of zero jumps underflows. The FFT comparison uses the log-return characteristic function directly. Grid simulation samples the Poisson count and the aggregate Gaussian log move over each interval. Its time-grid transitions are exact under the flat model. The simulated variance field records the diffusion variance and the jumps appear in the spot path.
+
+For spot $100, one year, rate 3.5%, yield 1.2% and diffusion volatility 20%, the 16,384-point FFT was checked against the series for both option types at strikes $65, $90, $100, $125 and $165.
+
+| Jump intensity, mean log jump, jump volatility | ATM call (USD) | ATM put (USD) | Call series window | Maximum FFT difference (USD) |
+| --- | ---: | ---: | ---: | ---: |
+| 0.6, −0.12, 0.25 | 11.749294 | 9.502665 | 0–12 | 9.41e−9 |
+| 2, 0.25, 0.50 | 37.594894 | 35.348264 | 0–22 | 1.97e−9 |
+| 5,000, −0.002, 0.001 | 11.070010 | 8.823380 | 4,495–5,502 | 8.72e−9 |
+
+For the second model at four years, $100 strike and a deliberately loose 5% tail tolerance, tightening the series changed the call by $1.531679 and the put by $1.552110. The coarse series reported truncation bounds of $2.460305 and $2.695963. For the first model, 240,000 exact-grid paths over eight steps with seed 117 gave a one-year Monte Carlo call of $11.768545 with standard error $0.017702 using a fixed stock control variate. The series gave $11.749294.
+
+Three Haug cases from QuantLib’s regression suite reported call prices of $20.67, $9.00 and $2.23. The same inputs in the series gave $20.667643, $9.001330 and $2.232272. Run `python -m pytest tests/test_merton.py` to reproduce the benchmark comparisons and verify parity, strike convexity, the no-jump limit, deterministic jumps and simulated moments. [QuantLib Merton fixture and parameter conversion](https://github.com/lballabio/QuantLib/blob/master/test-suite/jumpdiffusion.cpp#L90)

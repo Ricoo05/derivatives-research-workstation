@@ -54,6 +54,18 @@ flowchart LR
   Workflows --> CPP[C++20 via pybind11]
 ```
 
+## Price jump-diffusion options
+
+```python
+from finos_core.merton import MertonJumps, merton_series
+
+jumps = MertonJumps(intensity=0.6, mean_log_jump=-0.12, jump_vol=0.25)
+result = merton_series(100, [90, 100, 110], 1, 0.035, 0.012, 0.20, jumps)
+print(result.prices, result.truncation_bound)
+```
+
+The Python library also supports `merton_fft` and exact grid simulation via `paths(..., model="Merton", params=jumps)`. [Merton model and validation](docs/validation.md#merton-jump-diffusion)
+
 ## Verification
 
 ```text

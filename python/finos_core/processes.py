@@ -1,16 +1,18 @@
-"""Exact GBM and full-truncation or QE-M Heston simulation under flat carry."""
+"""Exact GBM and Merton and discretized Heston simulation under flat carry."""
 from operator import index
 
 import numpy as np
 
+from .merton import MertonJumps, _jump_terms
 
-def paths(s, t, r, q, v, steps, count, seed, model="Heston", params=(2, .04, .3, -.7, .04), *, scheme=None):
-    """Return spot and variance arrays, with time on the first axis."""
+
+def paths(s, t, r, q, v, steps, count, seed, model="Heston", params=None, *, scheme=None):
+    """Return spot and diffusion variance arrays, with time on the first axis."""
     return _simulate(s, t, r, q, v, steps, count, seed, model, params, scheme, history=True)
 
 
 def terminal_paths(
-    s, t, r, q, v, steps, count, seed, model="Heston", params=(2, .04, .3, -.7, .04), *, scheme=None
+    s, t, r, q, v, steps, count, seed, model="Heston", params=None, *, scheme=None
 ):
     """Return final spot and variance samples using memory proportional to count."""
     return _simulate(s, t, r, q, v, steps, count, seed, model, params, scheme, history=False)
@@ -111,15 +113,20 @@ def _simulate(s, t, r, q, v, steps, count, seed, model, params, scheme, *, histo
         raise ValueError("Step and path counts must be integers") from exc
     if min(steps, count) < 1:
         raise ValueError("Step and path counts must be positive")
-    schemes = {"GBM": ("exact",), "Heston": ("full_truncation", "qe_m")}
+    schemes = {"GBM": ("exact",), "Heston": ("full_truncation", "qe_m"), "Merton": ("exact",)}
     if model not in schemes:
         raise ValueError("Unknown process")
     scheme = schemes[model][0] if scheme is None else scheme
     if scheme not in schemes[model]:
         raise ValueError(f"Unsupported simulation scheme for {model}: {scheme}")
-    kappa, theta, xi, rho, v0 = params
-    if not np.isfinite([kappa, theta, xi, rho, v0]).all() or min(kappa, theta, xi, v0) < 0 or abs(rho) > 1:
-        raise ValueError("Invalid variance process")
+    if model == "Merton":
+        jumps = MertonJumps() if params is None else params
+        if not isinstance(jumps, MertonJumps):
+            raise ValueError("Merton requires MertonJumps parameters")
+    else:
+        kappa, theta, xi, rho, v0 = (2, .04, .3, -.7, .04) if params is None else params
+        if not np.isfinite([kappa, theta, xi, rho, v0]).all() or min(kappa, theta, xi, v0) < 0 or abs(rho) > 1:
+            raise ValueError("Invalid variance process")
 
     rng = np.random.default_rng(seed)
     dt = t / steps
@@ -140,7 +147,21 @@ def _simulate(s, t, r, q, v, steps, count, seed, model, params, scheme, *, histo
         return current_spot, raw
 
     with np.errstate(over="raise", invalid="raise", divide="raise"):
-        advance = _qem_step(rng, (r-q)*dt, dt, kappa, theta, xi, rho) if scheme == "qe_m" else euler
+        advance = euler
+        if scheme == "qe_m":
+            advance = _qem_step(rng, (r-q)*dt, dt, kappa, theta, xi, rho)
+        elif model == "Merton":
+            jump_count, _, compensator, _ = _jump_terms(dt, jumps)
+            if jump_count:
+                diffusion_variance = v*v*dt
+                drift = (r-q)*dt - diffusion_variance/2 - compensator
+                jump_variance = jumps.jump_vol**2
+
+                def advance(spot, raw):
+                    counts = rng.poisson(jump_count, count)
+                    variance = diffusion_variance + counts*jump_variance
+                    increment = drift + counts*jumps.mean_log_jump + np.sqrt(variance)*rng.standard_normal(count)
+                    return spot*np.exp(increment), raw
         for j in range(steps):
             current_spot, raw = advance(current_spot, raw)
             if history:

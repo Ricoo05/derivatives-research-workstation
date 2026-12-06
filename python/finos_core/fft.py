@@ -5,6 +5,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 
 from .heston import _forward_cf, _validate_parameters
+from .merton import _jump_terms
 
 
 def bsm_fft(s, strikes, t, r, q, v, call=True, *, n=8192, frequency_step=.0625, damping=1.5):
@@ -32,6 +33,23 @@ def heston_fft(s, strikes, t, r, q, params, call=True, *, n=8192, frequency_step
         return _forward_cf(z, t, params)
 
     return _price_fft(s, strikes, t, r, q, call, n, frequency_step, damping, characteristic)
+
+
+def merton_fft(s, strikes, t, r, q, v, jumps, call=True, *, n=8192, frequency_step=.0625, damping=1.5):
+    """Price European Merton calls and puts by damped Fourier inversion."""
+    if not np.isfinite(v) or v < 0:
+        raise ValueError("Volatility must be finite and nonnegative")
+    jump_count, _, compensator, _ = _jump_terms(t, jumps) if np.isfinite(t) and t > 0 else (0., 0., 0., 0.)
+
+    def characteristic(z):
+        log_diffusion = -.5*v*v*t*(z*z + 1j*z)
+        if jump_count == 0:
+            return np.exp(log_diffusion)
+        log_jump = 1j*z*jumps.mean_log_jump - .5*jumps.jump_vol**2*z*z
+        return np.exp(log_diffusion + jump_count*np.expm1(log_jump) - 1j*z*compensator)
+
+    return _price_fft(s, strikes, t, r, q, call, n, frequency_step, damping, characteristic,
+                      deterministic=(v == 0 and jump_count == 0))
 
 
 def _moment_horizon(power, params):
