@@ -39,6 +39,8 @@ from finos_core.pde import american_pde
 put = american_pde(s=100, k=100, t=1, r=0.05, q=0, v=0.20, call=False)
 ```
 
+For a simulation-based comparison, `finos_core.lsm.longstaff_schwartz` takes the same market inputs and fits a policy on scheduled exercise dates. It returns an independent holdout estimate, a conditional confidence interval when available, and diagnostics. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
+
 ```mermaid
 flowchart LR
   UI[React and Plotly] --> API[FastAPI]

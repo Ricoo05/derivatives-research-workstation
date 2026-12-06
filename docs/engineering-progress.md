@@ -67,4 +67,6 @@ The Python pricing library now supports continuous American exercise under flat 
 
 The pricing laboratory now runs American puts and calls through FastAPI and shows the 400- and 800-interval PDE prices alongside the analytical European reference and immediate exercise value. Experiments saved before the exercise-style field replay as European. The Windows portable suite passed 60 tests with 21 live QuantLib skips. Edge verified American pricing, save, reload, JSON export, and layout at five viewport sizes. [American pricing screenshot](screenshots/pricing-american.png)
 
-Longstaff–Schwartz valuation remains a separate numerical milestone.
+## Longstaff–Schwartz Monte Carlo
+
+The Python library now trains an exercise policy and values it on independent GBM paths. Regression uses the European continuation value as a baseline, with a European payoff control variate on holdout paths. The estimate for the published one-year put was $4.475893 against $4.478. A one-million-path holdout for the $100 put quantified the remaining gap versus a tree on the same exercise dates. The portable suite passed 74 tests with 21 live QuantLib skips and 95% Python core statement coverage. The pricing API and workstation can next expose the Monte Carlo estimate with its conditional interval and separate exercise schedule. [Method and measured results](validation.md#longstaffschwartz-exercise-policy)

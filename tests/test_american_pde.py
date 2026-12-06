@@ -6,8 +6,11 @@ from finos_core import Contract, price
 from finos_core.pde import american_pde, _obstacle_step
 
 
-def tree_price(s, k, t, r, q, v, call, levels):
-    """Cox–Ross–Rubinstein rollback with exercise at each date."""
+def tree_price(s, k, t, r, q, v, call, levels, exercise_steps=None):
+    """Cox–Ross–Rubinstein rollback on an aligned exercise schedule."""
+    exercise_steps = levels if exercise_steps is None else exercise_steps
+    assert levels % exercise_steps == 0
+    stride = levels // exercise_steps
     dt = t / levels
     jump = v * np.sqrt(dt)
     prob_up = np.expm1((r - q) * dt + jump) / np.expm1(2 * jump)
@@ -17,10 +20,10 @@ def tree_price(s, k, t, r, q, v, call, levels):
     values = np.maximum(sign * (spots - k), 0)
     disc = np.exp(-r * dt)
     up = np.exp(jump)
-    for _ in range(levels):
+    for step in range(levels - 1, -1, -1):
         spots = spots[:-1] * up
         hold = disc * ((1 - prob_up) * values[:-1] + prob_up * values[1:])
-        values = np.maximum(hold, sign * (spots - k))
+        values = np.maximum(hold, sign * (spots - k)) if step % stride == 0 else hold
     return float(values[0])
 
 

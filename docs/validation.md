@@ -72,3 +72,22 @@ An external fixed-point benchmark gives an early-exercise premium of $0.238660 f
 The terminal value is intrinsic. Far from the strike, the boundary uses the largest discounted payoff achievable by exercising along the deterministic carry path. At zero volatility that calculation is exact, including when the optimal exercise time lies inside the contract term. The solver rejects drift-dominated spatial grids and time steps that lose strict diagonal dominance. Cash dividends and time-dependent model parameters are outside this solver's scope.
 
 Run `python -m pytest tests/test_american_pde.py` to repeat the comparisons, immediate-exercise cases, deterministic limits, grid checks and coupled exercise test.
+
+## Longstaff–Schwartz exercise policy
+
+The Python estimator simulates exact risk-neutral GBM transitions at equally spaced exercise dates. Regression uses a quadratic basis on in-the-money training spots. It fits the discounted cash-flow difference between the first future exercise and holding to expiry. Adding the known conditional European value gives the continuation estimate. The estimated premium is floored at zero, since waiting until expiry is always feasible. Dates with too few observations or a rank-deficient regression are skipped. The fitted incremental premium is held at its edge value beyond the training range. The time-zero choice compares intrinsic value with both the training continuation estimate and the European value. [Longstaff and Schwartz, 2001](https://doi.org/10.1093/RFS/14.1.113)
+
+A separate random stream values the frozen policy. A coefficient estimated on training paths adjusts the valuation cash flows using the discounted European payoff as a control variate. The normal 95% interval measures sampling error conditional on the fitted policy and coefficient. Regression error and the use of discrete exercise dates affect the comparison with the continuous American option. The normal interval is omitted for fewer than 30 positive simulated payoffs or when the sampled variance is zero. Exact branches report point intervals, including immediate exercise when selected by training.
+
+All four examples below have one year to expiry and 50 exercise intervals. Each uses seed 42 with 32,768 training paths and 65,536 independent valuation paths. The comparison tree uses 4,000 time steps and permits exercise on the same dates. Refining the tree to 5,000 steps changed the reference by at most $0.000157 per unit in this set.
+
+| Contract (spot, strike, rate, yield, volatility) | Aligned tree | LSM value | Holdout standard error | Unadjusted standard error |
+| --- | ---: | ---: | ---: | ---: |
+| Put ($36, $40, 6%, 0%, 20%) | 4.477927 | 4.475893 | 0.009153 | 0.010898 |
+| Put ($100, $100, 5%, 0%, 20%) | 6.078488 | 6.068871 | 0.018580 | 0.026498 |
+| Call ($100, $100, 3%, 8%, 25%) | 7.825248 | 7.800674 | 0.030116 | 0.041524 |
+| Call ($110, $100, −2%, 0%, 20%) | 13.312345 | 13.292277 | 0.033960 | 0.048410 |
+
+The first case compares to $4.478 in the finite-difference column of the original article. Independent changes to both random streams also move the estimates. For example, seeds 71 and 186 yielded $4.460948 and $4.467767 for the same put. [Published benchmark, Table 1](https://people.math.ethz.ch/~hjfurrer/teaching/LongstaffSchwartzAmericanOptionsLeastSquareMonteCarlo.pdf)
+
+Keeping seed 42, the training sample and the 50-date policy fixed, one million valuation paths for the $100 put returned $6.061528 with a standard error of $0.004771 and conditional interval of [$6.052177, $6.070879]. The aligned tree was $0.016960 higher. The continuous-exercise PDE was $6.088105 on its 800-interval grid. The larger simulation resolves sampling uncertainty more tightly and exposes the gap from approximating the optimal policy. Training stores one spot matrix, and valuation streams in batches of at most 32,768 paths. Run `python -m pytest tests/test_lsm.py` to reproduce the automated comparisons.
