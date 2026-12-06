@@ -1,6 +1,9 @@
+import json
+from contextlib import closing
+
 import pytest
 from fastapi.testclient import TestClient
-from backend.app import app
+from backend.app import app, db
 client=TestClient(app)
 
 @pytest.mark.parametrize("module",["workbench","pricing","surface","calibration","risk","scenario","hedging"])
@@ -16,3 +19,37 @@ def test_bounds(settings):
 
 def test_rejected_scenario():
     assert client.post("/api/run",json={"module":"scenario","settings":{"vol":.1,"vol_shock":-.2}}).status_code==422
+
+
+def test_american_pricing(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "pricing", "settings": {"exercise_style": "american", "call": False, "rate": .05, "dividend": 0}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    result = payload["result"]
+    assert payload["engine"] == "SciPy finite differences"
+    assert result["exercise_style"] == "american"
+    assert result["value"] == pytest.approx(6.090458, abs=.005)
+    assert result["value"] > result["european_reference"] > result["intrinsic"]
+    assert result["value"] == result["grid_refinement"][-1]["value"]
+    assert "mc" not in result and "greeks" not in result
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"] == payload["spec"]
+    assert restored["result"] == result
+
+
+def test_legacy_european_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "pricing", "settings": {"call": False, "paths": 1024}}
+    old = client.post("/api/run", json=spec).json()
+    assert old["spec"]["settings"].pop("exercise_style") == "european"
+    with closing(db()) as con, con:
+        con.execute("INSERT INTO experiments VALUES(?,?,?)", ("legacy", "2025-01-01", json.dumps(old)))
+    loaded = client.get("/api/experiments/legacy").json()
+    assert loaded == old
+    replay = client.post("/api/run", json=loaded["spec"]).json()
+    assert replay["spec"]["settings"]["exercise_style"] == "european"
+    assert replay["result"] == old["result"]

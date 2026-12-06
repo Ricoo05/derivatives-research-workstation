@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,type Workbench,type Pricing,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,type Workbench,type Pricing,type AmericanPricing,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -31,11 +31,30 @@ export function Views({bundle}:{bundle:Result}){
    </details>
  </>
  }
+ if(mod==='pricing'&&'exercise_style' in d&&d.exercise_style==='american') return <AmericanValuation p={d}/>;
  if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel><Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag="95% interval"><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
  if(mod==='hedging'){const h=d as Hedge;const t=h.trace.map(v=>v[0]);return <><Panel wide title="Hedge cash account" tag="First simulated path"><Chart data={[line(t,h.trace.map(r=>r[1]),'Underlying'),line(t,h.trace.map(r=>r[4]),'Cash','#87b69a'),line(t,h.trace.map(r=>r[2]),'Option liability','#c6a371')]} x="Time · years" y="USD"/></Panel><Panel title="Hedging error distribution"><Chart data={[hist(h.errors,'Hedging error')]} x="Final hedging error · USD" y="Paths"/></Panel><Panel title="Replication diagnostics"><Table headers={['Measure','USD']} rows={[[ 'Mean error',h.mean],['RMS error',h.rms],['Mean cost',h.mean_cost],['95% loss',h.loss95]]}/></Panel></>}
  const b=d as Risk;
  return <><Panel wide title={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'} tag="Single underlying · USD"><Table headers={['Instrument','Strike','Years','Quantity','Base NPV',...(mod==='risk'?['Delta','Vega']:['Stressed NPV','P&L'])]} rows={b.rows.map((r,i)=>[r.call?'Call':'Put',r.strike,r.years,r.quantity,r.value,...(mod==='risk'?[r.delta,r.vega]:[r.value+b.impact[i],b.impact[i]])])}/></Panel><Panel title={mod==='risk'?'Portfolio loss distribution':'Instrument impact'}><Chart data={mod==='risk'?[hist(b.losses,'Revaluation loss')]:[{type:'bar',x:b.rows.map((r,i)=>(r.call?'Call ':'Put ')+(i+1)),y:b.impact,marker:{color:'#76aaba'}}]} x={mod==='risk'?'Loss · USD':'Instrument'} y={mod==='risk'?'Scenarios':'Stress P&L · USD'}/></Panel><Panel title={mod==='risk'?'Risk measures':'Scenario summary'}><Table headers={['Measure','USD']} rows={mod==='risk'?[[ 'Portfolio NPV',b.npv],['Full revaluation VaR',b.var],['Expected shortfall',b.es],['Delta-normal VaR',b.delta_normal_var]]:[['Base NPV',b.npv],['Stressed NPV',b.npv+b.scenario_pnl],['Full revaluation P&L',b.scenario_pnl],['Delta-gamma-vega P&L',b.approximation]]}/></Panel></>
+}
+function AmericanValuation({p}:{p:AmericanPricing}){
+ return <>
+   <Panel title="American option valuation" tag="USD per option" wide>
+     <Table headers={['Measure','Value (USD)']} rows={[
+       ['American PDE · backward Euler',p.value],
+       ['European reference · Black–Scholes–Merton',p.european_reference],
+       ['Immediate exercise',p.intrinsic],
+       ['American PDE minus European reference',p.value-p.european_reference],
+     ]}/>
+   </Panel>
+   <Panel title="Grid refinement" tag="Policy iteration" wide>
+     <Table headers={['Log-spot intervals','Time steps','Price (USD)']} rows={p.grid_refinement.map(grid=>[
+       String(grid.spatial_intervals),String(grid.time_steps),grid.value,
+     ])}/>
+     <p>The difference between grid prices measures sensitivity to grid size. A small negative difference versus the European reference can arise from discretization.</p>
+   </Panel>
+ </>
 }
 function Methods({p}:{p:Pricing}){return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',p.analytical,'—'],['Monte Carlo · antithetic',p.mc.value,p.mc.value-p.analytical],['Crank–Nicolson',p.pde,p.pde-p.analytical]]}/>}

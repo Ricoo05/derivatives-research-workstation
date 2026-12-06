@@ -4,7 +4,7 @@ from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
 from finos_core.heston import surface,calibrate
 from finos_core.processes import paths
-from finos_core.pde import european_pde
+from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
 from .schemas import Settings,HestonParameters
 
@@ -32,8 +32,24 @@ def pricing(c):
     return dict(analytical=exact,pde=european_pde(*args),mc=runs[-1],convergence=runs,greeks=greeks(*args),
                 spots=x.tolist(),curve=curve,payoff=np.maximum((1 if c.call else -1)*(x-c.strike),0).tolist())
 
+def american_pricing(c):
+    args = c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call
+    grids = [
+        dict(spatial_intervals=size, time_steps=size, value=american_pde(*args, n=size, steps=size))
+        for size in (400, 800)
+    ]
+    return dict(
+        exercise_style="american",
+        method="backward_euler_policy_iteration",
+        value=grids[-1]["value"],
+        european_reference=price(Contract(*args)),
+        intrinsic=max(0.0, (1 if c.call else -1) * (c.spot - c.strike)),
+        grid_refinement=grids,
+    )
+
 def execute(module,c):
-    if module=="pricing": return pricing(c)
+    if module=="pricing":
+        return american_pricing(c) if c.exercise_style=="american" else pricing(c)
     strikes,tenors=grid(c.spot)
     if module=="surface": return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     if module=="calibration":

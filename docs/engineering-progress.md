@@ -65,4 +65,6 @@ The native benchmark now schedules C++ with one and four workers alongside NumPy
 
 The Python pricing library now supports continuous American exercise under flat Black–Scholes–Merton inputs. Ten new tests cover grid refinement against a binomial tree, an external fixed-point exercise premium, an analytical European limit, immediate exercise, deterministic exercise, policy coupling and mesh rejection. The full portable suite passed 58 tests with 21 live QuantLib skips and 94% Python core statement coverage. [Convergence table and reference inputs](validation.md#american-exercise)
 
-Next, add exercise style to the pricing API and workstation. Preserve European defaults for saved experiments, identify each solver in the results and verify the American put end to end. Longstaff–Schwartz valuation remains a separate numerical milestone.
+The pricing laboratory now runs American puts and calls through FastAPI and shows the 400- and 800-interval PDE prices alongside the analytical European reference and immediate exercise value. Experiments saved before the exercise-style field replay as European. The Windows portable suite passed 60 tests with 21 live QuantLib skips. Edge verified American pricing, save, reload, JSON export, and layout at five viewport sizes. [American pricing screenshot](screenshots/pricing-american.png)
+
+Longstaff–Schwartz valuation remains a separate numerical milestone.

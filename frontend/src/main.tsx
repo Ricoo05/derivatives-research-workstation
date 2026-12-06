@@ -30,6 +30,7 @@ function App(){
  const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
  const serial=useRef(0);
  const modulePage=page in names;
+ const americanPricing=page==='pricing' && settings?.exercise_style==='american';
  async function compute(p:Module,s:Settings){const id=++serial.current;setBusy(true);setError('');setNotice('');
  try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current)setBundle(b)}
  catch(e){if(id===serial.current)setError(String(e))}
@@ -60,9 +61,10 @@ function App(){
  {!current&&<p role="status">{busy?'Calculating research output…':'No result available.'}</p>}</article>
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
  {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}><option>Heston</option><option>GBM</option></select></label>}
- {['workbench','pricing','hedging'].includes(page)&&<label>European option<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
+ {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
+ {['workbench','pricing','hedging'].includes(page)&&<label>{page==='pricing'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
  {page==='calibration'&&<h3>Initial parameter guess</h3>}
- {(page==='workbench'?primaryWorkbenchFields:controls[page as Module]).map(k=>{
+ {(page==='workbench'?primaryWorkbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    return <label key={k}>{fields[k]}<input required aria-label={fields[k]} type="number" step="any"
@@ -87,8 +89,8 @@ function App(){
      <td>{r.workload}</td><td>{r.engine??'—'}</td><td>{r.workers??'—'}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td>
    </tr>)}</tbody></table></div>
  </Panel>}
- {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>European exercise, flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices use the same Black–Scholes–Merton contract. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
- </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?'Seed '+current.spec.settings.seed+'　·　'+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
+ {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston paths use log spot and full truncation of the variance process. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
+ </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

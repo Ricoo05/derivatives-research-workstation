@@ -61,6 +61,50 @@ def accept(page, url, screenshots):
     expect(page.get_by_text(f'{new["result"]["analytical"]:.4f}', exact=True)).to_be_visible()
     capture(page, screenshots / "pricing.png")
 
+    page.get_by_label("Exercise style").select_option("american")
+    page.get_by_label("Option type").select_option("Put")
+    page.get_by_label("Strike (USD)").fill("100")
+    page.get_by_label("Risk-free rate").fill(".05")
+    page.get_by_label("Dividend yield").fill("0")
+    expect(page.get_by_label("Random seed")).to_be_hidden()
+    with page.expect_response("**/api/run") as exercise:
+        page.get_by_role("button", name="Run calculation").click()
+    assert exercise.value.ok, exercise.value.json()
+    american = exercise.value.json()["result"]
+    assert abs(american["value"] - 6.090458) < .005
+    valuation = page.get_by_role("heading", name="American option valuation")
+    expect(valuation).to_be_visible()
+    expect(page.get_by_role("row", name="American PDE · backward Euler " + f'{american["value"]:.4f}')).to_be_visible()
+    expect(page.get_by_role("heading", name="Grid refinement")).to_be_visible()
+    expect(page.get_by_role("heading", name="Monte Carlo convergence")).to_be_hidden()
+    capture(page, screenshots / "pricing-american.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        expect(valuation).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    with page.expect_response("**/api/experiments") as saved_american:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_american.value.status == 201
+    american_id = saved_american.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_american:
+        page.locator(".entry").filter(has_text=american_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_american.value.json()["result"] == american
+    expect(valuation).to_be_visible()
+    expect(page.get_by_label("Exercise style")).to_have_value("american")
+    with page.expect_download() as exported_american:
+        page.get_by_role("button", name="Export result").click()
+    exported = json.loads(exported_american.value.path().read_text(encoding="utf8"))
+    assert exported["result"] == american
+    assert exported["spec"]["settings"]["exercise_style"] == "american"
+
+    for label, value in (("Strike (USD)", "105"), ("Risk-free rate", ".035"), ("Dividend yield", ".012")):
+        page.get_by_label(label).fill(value)
+    page.get_by_label("Option type").select_option("Call")
+    page.get_by_label("Exercise style").select_option("european")
+
     result = navigation("Calibration studio", "calibration", "Heston parameter fit")["result"]
     assert result["success"] and result["rmse"] < 1e-5
     assert result["evaluations"] > 1 and result["rank"] == 5
@@ -92,7 +136,7 @@ def accept(page, url, screenshots):
     uid = saved.value.json()["id"]
     page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
     with page.expect_response("**/api/experiments/" + uid) as restored, page.expect_response("**/api/run") as replay:
-        page.get_by_role("button", name="Reload and reproduce").click()
+        page.locator(".entry").filter(has_text=uid[:8]).get_by_role("button", name="Reload and reproduce").click()
     assert restored.value.json()["result"] == replay.value.json()["result"] == hedge["result"]
     with page.expect_download() as download:
         page.get_by_role("button", name="Export result").click()
@@ -110,7 +154,7 @@ def accept(page, url, screenshots):
 
 def main():
     root = Path.cwd()
-    screenshots = root / "docs" / "screenshots"
+    screenshots = Path(os.environ.get("FINOS_SCREENSHOTS", root / "docs" / "screenshots"))
     screenshots.mkdir(exist_ok=True, parents=True)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

@@ -31,6 +31,9 @@ class Settings(HestonParameters):
     vol:float=Field(.2,ge=.01,le=1.)
     call:bool=True
     calibration_initial:HestonParameters|None=None
+    exercise_style:Literal["european","american"]=Field(
+        "european", description="Exercise style in the pricing laboratory."
+    )
     seed:int=Field(42,ge=0,le=2147483647)
     steps:int=Field(96,ge=8,le=512)
     paths:int=Field(65536,ge=1024,le=1000000,multiple_of=2)

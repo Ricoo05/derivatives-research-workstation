@@ -32,7 +32,8 @@ def run(spec:Run):
         json.dumps(result,allow_nan=False)
     except (ValueError,OverflowError,ArithmeticError) as e:
         raise HTTPException(422,str(e)) from e
-    return dict(spec=spec.model_dump(),result=result,engine=ENGINE,version=app.version,seconds=perf_counter()-start)
+    engine = "SciPy finite differences" if spec.module == "pricing" and spec.settings.exercise_style == "american" else ENGINE
+    return dict(spec=spec.model_dump(),result=result,engine=engine,version=app.version,seconds=perf_counter()-start)
 
 @app.post("/api/experiments",status_code=201)
 def save(spec:Run):
