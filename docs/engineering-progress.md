@@ -44,3 +44,7 @@ Validated commit `c13e339` with 67 passing Python tests, including live QuantLib
 - Passed 48 portable Python tests with 21 QuantLib skips and 93% core Python statement coverage. All ten notebooks ran in fresh kernels. The Windows portable build passed the 14 browser workflows and five viewport checks.
 - Updated Vite from 7.3.6 to 7.3.8 after npm reported five advisories under the Vite dependency. The second npm scan and the audit of pinned installed Python distributions reported zero known vulnerabilities. Added the npm check to the existing CI workflow and documented dependency licenses.
 - Scanned tracked history for common credential signatures and sensitive filenames. GitHub CLI still lacks an authenticated session for pushing the reviewed commits. A public repository and its CI remain pending.
+
+## Workbench reference layout
+
+The default workspace follows the supplied FINOS Core concept with normalized stochastic paths, the volatility surface and Monte Carlo convergence next to the model inspector. The primary spot index starts at 100. Secondary valuation and distribution panels open on demand. The inspector displays the actual discretization used by the selected simulation.

@@ -13,7 +13,23 @@ export function Views({bundle}:{bundle:Result}){
  const mod=bundle.spec.module,d=bundle.result;
  if(mod==='workbench'){
  const w=d as Workbench;const series=variance?w.variance:w.paths;const colors=['#8ea9e2','#5f9c9b','#a59cce','#c59f72','#71a7c5','#83b794'];
- return <><Panel title={bundle.spec.settings.model+' stochastic paths'} tag="12 of 1,024 trajectories" wide><div className="plot-controls"><button aria-pressed={!variance} onClick={()=>setVariance(false)}>Spot</button><button aria-pressed={variance} onClick={()=>setVariance(true)}>Variance</button></div><Chart data={series.map((v,i)=>line(w.times,v,'Path '+(i+1),colors[i%colors.length]))} x="Time · years" y={variance?'Instantaneous variance':'Spot · USD'} height={275}/></Panel><Panel title="Implied volatility surface" tag="Heston"><SurfacePlot s={w.surface}/></Panel><Panel title="Monte Carlo convergence" tag="BSM · 95% CI"><Curve p={w.pricing}/></Panel><Panel title="Terminal distribution" tag="1,024 paths"><Chart data={[hist(w.terminal,'Terminal spot')]} x="Terminal spot · USD" y="Frequency" height={195}/></Panel><Panel title="European option valuation" tag="GBM"><Methods p={w.pricing}/></Panel></>
+ const spot = bundle.spec.settings.spot;
+ return <>
+   <Panel title={bundle.spec.settings.model==='Heston'?'Heston stochastic volatility':'Geometric Brownian motion'} wide>
+     <div className="plot-controls"><button aria-pressed={!variance} onClick={()=>setVariance(false)}>Normalized spot</button><button aria-pressed={variance} onClick={()=>setVariance(true)}>Variance</button></div>
+     <Chart data={series.map((v,i)=>line(w.times,variance?v:v.map(s=>100*s/spot),'Path '+(i+1),colors[i%colors.length]))}
+       x="Time · years" y={variance?'Instantaneous variance':'Normalized spot'} height={252}/>
+   </Panel>
+   <Panel title="Volatility surface" tag="Heston"><SurfacePlot s={w.surface}/></Panel>
+   <Panel title="MC convergence" tag="BSM · 95% CI"><Curve p={w.pricing}/></Panel>
+   <details className="workbench-detail">
+     <summary>Terminal distribution and valuation</summary>
+     <div className="panels">
+       <Panel title="Terminal distribution"><Chart data={[hist(w.terminal,'Terminal spot')]} x="Terminal spot · USD" y="Frequency" height={195}/></Panel>
+       <Panel title="European option valuation"><Methods p={w.pricing}/></Panel>
+     </div>
+   </details>
+ </>
  }
  if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel><Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag="95% interval"><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}

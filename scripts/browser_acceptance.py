@@ -35,6 +35,15 @@ def accept(page, url, screenshots):
     assert market.value.json()["id"] == "SYN-EQ-01"
     expect(page.get_by_text("Synthetic simulation data", exact=False)).to_be_visible()
     expect(page.locator(".js-plotly-plot").first).to_be_visible(timeout=20000)
+    expect(page.get_by_role("heading", name="Heston stochastic volatility")).to_be_visible()
+    expect(page.get_by_role("heading", name="MC convergence")).to_be_visible()
+    supplemental = page.get_by_text("Terminal distribution and valuation", exact=True)
+    terminal = page.get_by_role("heading", name="Terminal distribution", exact=True)
+    expect(terminal).to_be_hidden()
+    supplemental.click()
+    expect(terminal).to_be_visible()
+    supplemental.click()
+    expect(terminal).to_be_hidden()
 
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
@@ -130,7 +139,7 @@ def main():
                 for width,height in [(1920,1080),(1440,900),(1366,768),(820,1180),(390,844)]:
                     page = browser.new_page(viewport={"width":width,"height":height})
                     page.goto(url)
-                    expect(page.get_by_role("heading", name="Heston stochastic paths")).to_be_visible(timeout=20000)
+                    expect(page.get_by_role("heading", name="Heston stochastic volatility")).to_be_visible(timeout=20000)
                     expect(page.locator(".js-plotly-plot").first).to_be_visible(timeout=20000)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
                     capture(page, screenshots / f"workbench-{width}x{height}.png")
