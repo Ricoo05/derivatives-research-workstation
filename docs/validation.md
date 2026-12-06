@@ -42,3 +42,15 @@ Release CTest passed 1/1. The same test passed 1/1 under AddressSanitizer and Un
 | 1,000,000 | 25.479 | 12.065 | 0.012111 | 0.010412 |
 
 One and four workers returned identical estimates and standard errors for all three path counts with seed 42. At one million paths the four-worker run achieved a 2.11× speedup (25.479 / 12.065). Four workers took slightly longer at 10,000 paths. Each configuration had one warm-up and five timed runs. [Original benchmark samples](../benchmarks/linux-native-c13e339.json)
+
+## VaR exception backtest
+
+At 97.5% confidence, the rolling synthetic study recorded 21 exceptions in 750 forecasts against an expectation of 18.75. An exception requires realized loss to strictly exceed the forecast. The successive miss/miss, miss/hit, hit/miss and hit/hit counts were 707, 21, 21 and 0.
+
+| Likelihood-ratio test | Statistic | Asymptotic p-value |
+| --- | ---: | ---: |
+| Kupiec unconditional coverage | 0.267 | 0.606 |
+| Christoffersen first-order independence | 1.212 | 0.271 |
+| Conditional coverage | 1.485 | 0.476 |
+
+The unconditional test uses all observations. Independence and joint coverage condition on the initial observation and use the same 749 transitions. Sparse consecutive exceptions and overlapping estimation windows limit interpretation of the asymptotic p-values. A separate regression fixture with five clustered exceptions in 100 forecasts has the nominal 5% exception rate and rejects independence at the 0.1% level. [Executable backtest](../research/notebooks/risk-backtest.ipynb) · [Evaluating interval forecasts](https://users.ssc.wisc.edu/~behansen/718/Christoffersen1998.pdf)

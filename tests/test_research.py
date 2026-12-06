@@ -4,7 +4,7 @@ from scipy.integrate import quad
 from scipy.stats import norm
 from finos_core import price,Contract
 from finos_core.heston import heston_calls
-from finos_core.risk import tail,risk,hedge
+from finos_core.risk import tail,risk,hedge,var_backtest
 from backend.schemas import Settings
 
 @pytest.mark.parametrize("call",[True,False])
@@ -25,6 +25,24 @@ def test_published_heston():
 def test_fractional_tail():
     assert tail([0,1,2,5],.625)==pytest.approx((2,4))
     assert tail([-1,0,2,5],.75)==pytest.approx((2,5))
+
+def test_var_correct_coverage_can_hide_clustered_exceptions():
+    hits = np.repeat([0, 1], [95, 5])
+    result = var_backtest(hits, np.zeros(100), .95)
+    assert result["exception_indices"] == [95, 96, 97, 98, 99]
+    assert result["transitions"] == [[94, 1], [0, 4]]
+    assert result["unconditional_coverage"]["p_value"] == pytest.approx(1)
+    assert result["independence"]["p_value"] < .001
+    assert result["conditional_coverage"]["p_value"] < .001
+
+def test_var_no_exceptions_leaves_independence_unidentified():
+    result = var_backtest(np.zeros(100), np.zeros(100), .95)
+    assert result["exceptions"] == 0
+    assert result["unconditional_coverage"]["statistic"] == pytest.approx(-200*np.log(.95))
+    assert result["independence"] is None
+    assert result["conditional_coverage"] is None
+    with pytest.raises(ValueError):
+        var_backtest([0, 1, 2], [1, 1, np.nan], .95)
 
 def test_risk_offset():
     p=dict(strike=100,years=1,call=True,quantity=10)

@@ -13,7 +13,8 @@ FINOS Core is a quantitative research workstation for European derivatives prici
 1. Open the pricing laboratory. Compare closed-form, Monte Carlo and PDE prices and change the strike. Explain why paired antithetic payoffs are the independent observations used for standard errors.
 2. Fit Heston in the calibration studio from the displaced initial guess. Explain the difference between local Jacobian rank and robustness on noisy observed quotes. Show the separate holdout pricing check.
 3. Open the risk panel and change a position. Explain the loss sign, the fixed-volatility horizon marking convention and the difference between VaR and expected shortfall.
-4. Open the research report and show the convergence figure. Identify the measured backend and state the status of native validation.
+4. Run the VaR notebook and explain how a forecast can hit the nominal exception rate while still producing clusters of misses. Compare the seeded study with the regression fixture that concentrates five exceptions on successive days.
+5. Open the research report and show the convergence figure. Explain why the four-worker Monte Carlo run is slower at 10,000 paths and faster at one million on the tested VM. Use the raw timings and distinguish sampling error from runtime variability.
 
 The walkthrough demonstrates stochastic modelling, numerical integration, finite differences, variance reduction, calibration, model validation, risk measurement, deterministic experimentation and C++/Python integration.
 

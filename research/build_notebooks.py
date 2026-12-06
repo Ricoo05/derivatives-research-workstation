@@ -70,9 +70,15 @@ print('At-the-money IV by tenor', list(zip(chain['tenors'],iv[:,iv.shape[1]//2])
 print('Sampled violations', chain['violations'])"""),
     ("risk-backtest","Portfolio risk backtest","Use only the preceding 250 synthetic daily returns at each forecast date. The hypothetical book is rolled to constant maturity.",
      """from research.studies import rolling_backtest
+from finos_core.risk import var_backtest
 rows, exceptions, expected = rolling_backtest()
 assert len(rows)==750 and (rows[:,2]>=rows[:,1]).all()
-print(f'Exceptions {exceptions}/{len(rows)}, nominal expectation {expected:.2f}')"""),
+result = var_backtest(rows[:,0], rows[:,1], .975)
+assert result['exceptions'] == exceptions
+print(f'Exceptions {exceptions}/{len(rows)}, nominal expectation {expected:.2f}')
+print('Consecutive transitions (rows: prior hit, columns: current hit)', result['transitions'])
+for name in ('unconditional_coverage', 'independence', 'conditional_coverage'):
+    print(name, result[name])"""),
     ("hedging","Dynamic delta hedging","Compare frictionless replication and 5 bps costs on identical simulated paths.",
      """from finos_core.risk import hedge
 settings = (100,100,1,.035,0,.2,.2,96,4096,42)

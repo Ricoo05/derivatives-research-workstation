@@ -1,8 +1,8 @@
 """Single-underlying, single-currency option book. Loss is minus change in value."""
 from math import ceil,exp
 import numpy as np
-from scipy.special import ndtr
-from scipy.stats import norm
+from scipy.special import ndtr, xlogy, xlog1py
+from scipy.stats import chi2, norm
 from . import Contract,price
 from .analytics import greeks
 
@@ -23,6 +23,51 @@ def tail(losses,confidence):
     i=ceil(len(x)*confidence)-1
     mass=len(x)*(1-confidence)
     return float(x[i]),float((x[i]*(mass-(len(x)-i-1))+x[i+1:].sum())/mass)
+
+def var_backtest(losses, forecasts, confidence):
+    """Test consecutive, one-step VaR forecasts against their realized losses."""
+    losses = np.asarray(losses, dtype=float)
+    forecasts = np.asarray(forecasts, dtype=float)
+    if (losses.ndim != 1 or losses.shape != forecasts.shape or losses.size < 3
+            or not np.isfinite(losses).all() or not np.isfinite(forecasts).all()
+            or not 0 < confidence < 1):
+        raise ValueError("At least three matching finite losses and forecasts and confidence in (0,1) required")
+
+    hits = (losses > forecasts).astype(int)
+    transitions = np.bincount(2 * hits[:-1] + hits[1:], minlength=4).reshape(2, 2)
+    expected_rate = 1 - confidence
+
+    def log_likelihood(counts, probability):
+        misses, exceptions = counts
+        return xlogy(exceptions, probability) + xlog1py(misses, -probability)
+
+    def test(log_alt, log_null, degrees):
+        statistic = max(0.0, float(2 * (log_alt - log_null)))
+        return {"statistic": statistic, "p_value": float(chi2.sf(statistic, degrees))}
+
+    counts = np.bincount(hits, minlength=2)
+    observed_rate = float(hits.mean())
+    coverage = test(log_likelihood(counts, observed_rate),
+                    log_likelihood(counts, expected_rate), 1)
+    independence = conditional = None
+    if np.all(transitions.sum(axis=1) > 0) and np.all(transitions.sum(axis=0) > 0):
+        pooled = transitions.sum(axis=0)
+        fitted = sum(log_likelihood(row, row[1] / row.sum()) for row in transitions)
+        independence = test(fitted, log_likelihood(pooled, pooled[1] / pooled.sum()), 1)
+        # Both likelihoods condition on the same first observation.
+        conditional = test(fitted, log_likelihood(pooled, expected_rate), 2)
+
+    return {
+        "observations": int(hits.size),
+        "exceptions": counts[1].item(),
+        "exception_indices": np.flatnonzero(hits).tolist(),
+        "expected_exceptions": hits.size * expected_rate,
+        "transitions": transitions.tolist(),
+        "unconditional_coverage": coverage,
+        "independence": independence,
+        "conditional_coverage": conditional,
+    }
+
 
 def book(s,r,q,v,positions):
     rows=[]
