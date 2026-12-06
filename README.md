@@ -2,7 +2,7 @@
 
 FINOS Core is a local quantitative research workstation for stochastic derivatives valuation, calibration and portfolio risk. The reference snapshot contains synthetic equity options with flat rates and continuous dividend yield. This is an independent project with no institutional affiliation.
 
-![Local research workbench running in Edge](docs/screenshots/workbench-1440x900.png)
+![Local research workbench running Heston QE-M in Edge](docs/screenshots/workbench-qem.png)
 
 ## Run locally
 
@@ -29,7 +29,7 @@ estimate, standard_error = monte_carlo(contract, 100_000, 42, True, 4)
 print(ENGINE, price(contract), estimate, standard_error)
 ```
 
-The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates GBM or full-truncation Heston paths. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk, stress and hedging use a single underlying and USD reporting.
+The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates exact GBM paths or Heston paths using full-truncation Euler or martingale-corrected quadratic exponential (QE-M). The inspector selects the Heston scheme and each result records the scheme used. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk, stress and hedging use a single underlying and USD reporting.
 
 Select American exercise in the pricing laboratory to compare the fine-grid valuation with the European reference and immediate exercise value. The lab reports results for 400 and 800 intervals in both dimensions. The Python example below uses the default 400-interval grid and returns about $6.08505 for the one-year put. Both entry points use flat rates, constant volatility and a continuous dividend yield. [Grid refinement and independent references](docs/validation.md#american-exercise)
 

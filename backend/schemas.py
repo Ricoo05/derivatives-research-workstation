@@ -28,6 +28,9 @@ class AmericanMonteCarlo(StrictModel):
 class Settings(HestonParameters):
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
     model:Literal["Heston","GBM"]="Heston"
+    heston_scheme: Literal["full_truncation", "qe_m"] = Field(
+        "full_truncation", description="Variance discretization for Heston workbench paths."
+    )
     spot:float=Field(100,ge=1,le=10000)
     strike:float=Field(100,ge=1,le=10000)
     years:float=Field(1,ge=.02,le=5)

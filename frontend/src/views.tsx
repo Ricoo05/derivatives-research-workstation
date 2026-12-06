@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,type Workbench,type Pricing,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type Pricing,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -15,13 +15,14 @@ export function Views({bundle}:{bundle:Result}){
  const w=d as Workbench;const series=variance?w.variance:w.paths;const colors=['#8ea9e2','#5f9c9b','#a59cce','#c59f72','#71a7c5','#83b794'];
  const spot = bundle.spec.settings.spot;
  return <>
-   <Panel title={bundle.spec.settings.model==='Heston'?'Heston stochastic volatility':'Geometric Brownian motion'} wide>
+   <Panel title={bundle.spec.settings.model==='Heston'?'Heston stochastic volatility':'Geometric Brownian motion'}
+     tag={w.simulation_scheme==='exact'||bundle.spec.settings.model==='GBM'?'Exact transitions':hestonSchemes[w.simulation_scheme??'full_truncation']} wide>
      <div className="plot-controls"><button aria-pressed={!variance} onClick={()=>setVariance(false)}>Normalized spot</button><button aria-pressed={variance} onClick={()=>setVariance(true)}>Variance</button></div>
      <Chart data={series.map((v,i)=>line(w.times,variance?v:v.map(s=>100*s/spot),'Path '+(i+1),colors[i%colors.length]))}
        x="Time · years" y={variance?'Instantaneous variance':'Normalized spot'} height={252}/>
    </Panel>
    <Panel title="Volatility surface" tag="Heston"><SurfacePlot s={w.surface}/></Panel>
-   <Panel title="MC convergence" tag="BSM · 95% CI"><Curve p={w.pricing}/></Panel>
+   <Panel title="MC convergence" tag="European BSM · 95% CI"><Curve p={w.pricing}/></Panel>
    <details className="workbench-detail">
      <summary>Terminal distribution and valuation</summary>
      <div className="panels">

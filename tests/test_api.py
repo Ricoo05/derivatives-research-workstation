@@ -4,6 +4,7 @@ from contextlib import closing
 import pytest
 from fastapi.testclient import TestClient
 from backend.app import app, db
+from finos_core.processes import paths
 client=TestClient(app)
 
 @pytest.mark.parametrize("module",["workbench","pricing","surface","calibration","risk","scenario","hedging"])
@@ -19,6 +20,45 @@ def test_bounds(settings):
 
 def test_rejected_scenario():
     assert client.post("/api/run",json={"module":"scenario","settings":{"vol":.1,"vol_shock":-.2}}).status_code==422
+
+
+def test_workbench_qem_provenance_and_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    settings = {"seed": 94, "steps": 16, "paths": 1024, "heston_scheme": "qe_m"}
+    spec = {"module": "workbench", "settings": settings}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["simulation_scheme"] == "qe_m"
+    spot, variance = paths(
+        100, 1., .035, .012, .2, 16, 1024, 94, params=(2., .04, .35, -.65, .05), scheme="qe_m",
+    )
+    assert result["paths"] == spot[:, :12].T.tolist()
+    assert result["variance"] == variance[:, :12].T.tolist()
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"]["settings"]["heston_scheme"] == "qe_m"
+    assert restored["result"] == client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+    gbm = client.post("/api/run", json={"module": "workbench", "settings": {**settings, "model": "GBM"}})
+    assert gbm.json()["result"]["simulation_scheme"] == "exact"
+    assert client.post("/api/run", json={"settings": {"heston_scheme": "unknown"}}).status_code == 422
+
+
+def test_legacy_workbench_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "workbench", "settings": {"steps": 16, "paths": 1024}}
+    old = client.post("/api/run", json=spec).json()
+    assert old["spec"]["settings"].pop("heston_scheme") == "full_truncation"
+    assert old["result"].pop("simulation_scheme") == "full_truncation"
+    with closing(db()) as con, con:
+        con.execute("INSERT INTO experiments VALUES(?,?,?)", ("legacy", "2025-01-01", json.dumps(old)))
+    restored = client.get("/api/experiments/legacy").json()
+    assert restored == old
+    replay = client.post("/api/run", json=restored["spec"]).json()["result"]
+    assert replay.pop("simulation_scheme") == "full_truncation"
+    assert replay == old["result"]
 
 
 def test_american_pricing(monkeypatch, tmp_path):

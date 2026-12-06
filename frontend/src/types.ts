@@ -17,7 +17,12 @@ export interface LSMEstimate {
  control_coefficient:number;
  method:'longstaff_schwartz'|'analytical'|'immediate_exercise'|'deterministic'|'expired';
 }
-export interface Settings {american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM';spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export const hestonSchemes = {
+ full_truncation:'Full-truncation Euler',
+ qe_m:'Quadratic exponential (QE-M)',
+} as const;
+type HestonScheme=keyof typeof hestonSchemes;
+export interface Settings {american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM';heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -30,7 +35,7 @@ export interface AmericanPricing {
  intrinsic:number;
  grid_refinement:{spatial_intervals:number;time_steps:number;value:number}[];
 }
-export interface Workbench {times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
+export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
 export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}

@@ -30,7 +30,7 @@ def accept(page, url, screenshots):
         expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
         return payload
 
-    with page.expect_response("**/api/snapshot") as market:
+    with page.expect_response("**/api/snapshot") as market, page.expect_response("**/api/run") as full_truncation:
         page.goto(url)
     assert market.value.json()["id"] == "SYN-EQ-01"
     expect(page.get_by_text("Synthetic simulation data", exact=False)).to_be_visible()
@@ -44,6 +44,36 @@ def accept(page, url, screenshots):
     expect(terminal).to_be_visible()
     supplemental.click()
     expect(terminal).to_be_hidden()
+
+    page.get_by_role("combobox", name="Heston scheme").select_option("qe_m")
+    with page.expect_response("**/api/run") as qem:
+        page.get_by_role("button", name="Run simulation").click()
+    assert qem.value.ok, qem.value.json()
+    simulation = qem.value.json()["result"]
+    assert simulation["simulation_scheme"] == "qe_m"
+    assert simulation["paths"] != full_truncation.value.json()["result"]["paths"]
+    chart = page.locator("section").filter(has=page.get_by_role("heading", name="Heston stochastic volatility"))
+    expect(chart.get_by_text("Quadratic exponential (QE-M)", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Variance", exact=True).click()
+    expect(chart.get_by_role("group", name="Instantaneous variance")).to_be_visible()
+    page.get_by_role("button", name="Normalized spot", exact=True).click()
+    expect(chart.get_by_role("group", name="Normalized spot")).to_be_visible()
+    capture(page, screenshots / "workbench-qem.png")
+
+    with page.expect_response("**/api/experiments") as saved_qem:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_qem.value.status == 201
+    qem_id = saved_qem.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_qem:
+        page.locator(".entry").filter(has_text=qem_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_qem.value.json()["result"] == simulation
+    expect(page.get_by_role("combobox", name="Heston scheme")).to_have_value("qe_m")
+    with page.expect_download() as downloaded_qem:
+        page.get_by_role("button", name="Export result").click()
+    exported_qem = json.loads(downloaded_qem.value.path().read_text(encoding="utf8"))
+    assert exported_qem["result"] == simulation
+    assert exported_qem["spec"]["settings"]["heston_scheme"] == "qe_m"
 
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction

@@ -73,8 +73,9 @@ def execute(module,c):
     if module=="hedging":
         return hedge(c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.physical_vol,c.steps,1024,c.seed,c.costs,c.call)
     if module!="workbench": raise ValueError("Unknown research module")
-    spot,var=paths(c.spot,c.years,c.rate,c.dividend,c.vol,c.steps,1024,c.seed,c.model,c.heston)
-    return dict(times=np.linspace(0,c.years,c.steps+1).tolist(),paths=spot[:,:12].T.tolist(),
+    scheme = c.heston_scheme if c.model == "Heston" else "exact"
+    spot,var=paths(c.spot,c.years,c.rate,c.dividend,c.vol,c.steps,1024,c.seed,c.model,c.heston,scheme=scheme)
+    return dict(simulation_scheme=scheme,times=np.linspace(0,c.years,c.steps+1).tolist(),paths=spot[:,:12].T.tolist(),
                 variance=var[:,:12].T.tolist(),terminal=spot[-1].tolist(),mean=spot.mean(axis=1).tolist(),
                 quantiles=np.quantile(spot,[.05,.95],axis=1).tolist(),surface=surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston),
                 pricing=pricing(c))
