@@ -345,3 +345,45 @@ def test_lookback_validates_extremum_for_payoff_type():
     repriced = client.post("/api/run", json=spec)
     assert repriced.status_code == 200, repriced.text
     assert repriced.json()["result"]["continuous"] < result["continuous"]
+
+
+
+def test_sabr_calibration_snapshot_and_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    terms = {"beta": .5, "initial_atm_scale": .28, "initial_nu": .6, "initial_rho": -.1}
+    spec = {"module": "calibration", "settings": {"sabr_calibration": terms}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    bundle = response.json()
+    result = bundle["result"]
+    assert "SABR" in bundle["engine"]
+    assert result["snapshot"] == "SYN-SABR-01"
+    assert result["forward"] == 100 and result["maturity"] == 1
+    assert result["success"] and result["rank"] == 3
+    assert result["parameters"]["beta"] == .5
+    assert result["initial"]["alpha"] == pytest.approx(2.8)
+    assert 0.00008 < result["rmse"] < 0.0002
+    assert len(result["strikes"]) == 13
+    assert result["residuals"] == pytest.approx([
+        fitted - observed for fitted, observed in zip(
+            result["fitted_volatilities"], result["observed_volatilities"], strict=True,
+        )
+    ])
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"]["settings"]["sabr_calibration"] == terms
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+    spec["settings"]["sabr_calibration"] = {**terms, "beta": .65}
+    updated = client.post("/api/run", json=spec).json()["result"]
+    assert updated["parameters"]["beta"] == .65
+    assert updated["observed_volatilities"] == result["observed_volatilities"]
+    assert updated["fitted_volatilities"] != result["fitted_volatilities"]
+
+    spec["settings"]["sabr_calibration"] = {**terms, "beta": .1, "initial_atm_scale": 5.}
+    assert client.post("/api/run", json=spec).status_code == 200
+
+    spec["settings"]["sabr_calibration"] = {**terms, "beta": 1.01}
+    assert client.post("/api/run", json=spec).status_code == 422

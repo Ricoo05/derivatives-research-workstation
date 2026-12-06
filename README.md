@@ -128,7 +128,7 @@ fit = calibrate_sabr(100, strikes, 1, synthetic, beta=0.5)
 print(fit.parameters, fit.rmse, fit.rank)
 ```
 
-The Python API fits one expiry at a time with fixed beta and optional quote weights. Volatilities are decimal Black implied volatilities. [Reference comparison, solver bounds and diagnostics](docs/validation.md#sabr-lognormal-smile-and-calibration)
+The Python API fits one expiry at a time with fixed beta and optional quote weights. Volatilities are decimal Black implied volatilities. Calibration Studio offers a fixed synthetic SABR smile with editable starting parameters and beta, quote residuals, and experiment replay. [Reference comparison, solver bounds and diagnostics](docs/validation.md#sabr-lognormal-smile-and-calibration)
 
 ## Verification
 

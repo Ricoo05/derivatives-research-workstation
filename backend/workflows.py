@@ -16,6 +16,7 @@ from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
 from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
+from finos_core.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
 from .schemas import Settings,HestonParameters
 
 def grid(s):
@@ -28,6 +29,24 @@ def snapshot():
     observations=surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     return dict(id=c.snapshot,provenance="Synthetic simulation data",currency="USD",
                 settings=c.model_dump(),chain=observations)
+
+def sabr_calibration(config):
+    forward, maturity = 100., 1.
+    strikes = np.linspace(70., 130., 13)
+    reference = SABRParameters(2., .5, .45, -.45)
+    quote_adjustments_bp = np.array([1, -2, 0, 1, -1, 1, -1, 2, 0, -2, 1, -1, 1])
+    quotes = sabr_implied_volatility(forward, strikes, maturity, reference) + quote_adjustments_bp * 1e-4
+    initial = SABRParameters(
+        config.initial_atm_scale * forward**(1 - config.beta),
+        config.beta, config.initial_nu, config.initial_rho,
+    )
+    fit = calibrate_sabr(forward, strikes, maturity, quotes, beta=config.beta, initial=initial)
+    return dict(
+        model="SABR", snapshot="SYN-SABR-01", forward=forward, maturity=maturity,
+        strikes=strikes.tolist(), observed_volatilities=quotes.tolist(), initial=asdict(initial),
+        **asdict(fit),
+    )
+
 
 def pricing(c):
     args=c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.call
@@ -200,6 +219,8 @@ def execute(module,c):
     strikes,tenors=grid(c.spot)
     if module=="surface": return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     if module=="calibration":
+        if c.sabr_calibration is not None:
+            return sabr_calibration(c.sabr_calibration)
         data=snapshot()
         base=data["settings"]
         chain=data["chain"]

@@ -65,7 +65,15 @@ export interface BarrierResult {
  };
  monitoring_times:number[]|null;
 }
-export interface Settings {lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface SABRCalibrationSettings {beta:number;initial_atm_scale:number;initial_nu:number;initial_rho:number}
+export interface SABRParameters {alpha:number;beta:number;nu:number;rho:number}
+export interface SABRCalibration {
+ model:'SABR';snapshot:string;forward:number;maturity:number;strikes:number[];observed_volatilities:number[];
+ initial:SABRParameters;parameters:SABRParameters;fitted_volatilities:number[];residuals:number[];
+ rmse:number;weighted_rmse:number;max_error:number;success:boolean;message:string;evaluations:number;
+ rank:number;condition:number|null;active_bounds:string[];
+}
+export interface Settings {sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -82,7 +90,7 @@ export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number
 export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|Calibration|Risk|Hedge|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|Calibration|SABRCalibration|Risk|Hedge|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 export async function api<T>(route:string,data?:unknown):Promise<T>{
  const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});

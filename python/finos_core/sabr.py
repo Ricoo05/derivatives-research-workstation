@@ -137,9 +137,12 @@ def calibrate_sabr(forward, strikes, maturity, observed, *, beta, initial=None, 
     if initial is not None:
         if initial.beta != beta:
             raise ValueError("Initial SABR beta must match the fixed calibration beta")
-        default = (initial.alpha / alpha_scale, initial.nu, initial.rho)
-        if np.any(np.less(default, lower)) or np.any(np.greater(default, upper)):
+        # Compare alpha in its original units before normalization to preserve inclusive endpoints.
+        if not (lower[0] * alpha_scale <= initial.alpha <= upper[0] * alpha_scale
+                and lower[1] <= initial.nu <= upper[1] and lower[2] <= initial.rho <= upper[2]):
             raise ValueError("Initial SABR parameters are outside calibration bounds")
+        scale = float(np.clip(initial.alpha / alpha_scale, lower[0], upper[0]))
+        default = (scale, initial.nu, initial.rho)
 
     def residual(trial):
         volatility = _volatility(log_moneyness, maturity, trial[0], beta, trial[1], trial[2])

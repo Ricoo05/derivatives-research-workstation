@@ -370,6 +370,46 @@ def accept(page, url, screenshots):
     assert result["success"] and result["rmse"] < 1e-5
     assert result["evaluations"] > 1 and result["rank"] == 5
     capture(page, screenshots / "calibration.png")
+
+    page.get_by_role("combobox", name="Calibration model").select_option("sabr")
+    expect(page.get_by_role("button", name="Save experiment")).to_be_disabled()
+    page.get_by_label("Initial ATM scale").fill(".28")
+    page.get_by_label("Fixed beta β").fill(".65")
+    with page.expect_response("**/api/run") as sabr_run:
+        page.get_by_role("button", name="Fit SABR model").click()
+    assert sabr_run.value.ok, sabr_run.value.json()
+    sabr = sabr_run.value.json()["result"]
+    assert sabr["rank"] == 3 and sabr["success"]
+    assert sabr["parameters"]["beta"] == .65
+    assert sabr["initial"]["alpha"] > 1
+    assert len(sabr["residuals"]) == 13 and sabr["max_error"] < .001
+    expect(page.get_by_role("heading", name="SABR implied volatility smile")).to_be_visible()
+    expect(page.get_by_role("heading", name="SABR quote residuals")).to_be_visible()
+    expect(page.locator(".metadata")).to_contain_text("SYN-SABR-01")
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "calibration-sabr.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_sabr:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_sabr.value.status == 201
+    sabr_id = saved_sabr.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_sabr:
+        page.locator(".entry").filter(has_text=sabr_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_sabr.value.json()["result"] == sabr
+    expect(page.get_by_label("Fixed beta β")).to_have_value("0.65")
+    with page.expect_download() as exported_sabr:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(exported_sabr.value.path().read_text(encoding="utf-8"))["result"] == sabr
+    page.get_by_role("combobox", name="Calibration model").select_option("heston")
+    with page.expect_response("**/api/run") as heston_again:
+        page.get_by_role("button", name="Fit Heston model").click()
+    assert heston_again.value.json()["result"]["rank"] == 5
+    expect(page.get_by_role("heading", name="Heston parameter fit")).to_be_visible()
     navigation("Volatility laboratory", "surface", "Implied volatility surface")
     page.get_by_label("Maturity").select_option("1")
     expect(page.get_by_role("heading", name="Smile cross-section")).to_be_visible()

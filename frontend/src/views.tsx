@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type SABRCalibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -41,6 +41,7 @@ export function Views({bundle}:{bundle:Result}){
  if(mod==='pricing'&&'exercise_style' in d&&d.exercise_style==='american') return <AmericanValuation p={d}/>;
  if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag="95% interval"><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
+ if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
  if(mod==='hedging'){const h=d as Hedge;const t=h.trace.map(v=>v[0]);return <><Panel wide title="Hedge cash account" tag="First simulated path"><Chart data={[line(t,h.trace.map(r=>r[1]),'Underlying'),line(t,h.trace.map(r=>r[4]),'Cash','#87b69a'),line(t,h.trace.map(r=>r[2]),'Option liability','#c6a371')]} x="Time · years" y="USD"/></Panel><Panel title="Hedging error distribution"><Chart data={[hist(h.errors,'Hedging error')]} x="Final hedging error · USD" y="Paths"/></Panel><Panel title="Replication diagnostics"><Table headers={['Measure','USD']} rows={[[ 'Mean error',h.mean],['RMS error',h.rms],['Mean cost',h.mean_cost],['95% loss',h.loss95]]}/></Panel></>}
  const b=d as Risk;
@@ -108,6 +109,40 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
      ]:[]),
    ]}/>
  </Panel>
+}
+function SABRCalibrationView({fit}:{fit:SABRCalibration}){
+ const labels={alpha:'Volatility scale α',beta:'Elasticity β (fixed)',nu:'Vol of vol ν',rho:'Correlation ρ'};
+ const basisPoints=(vol:number)=>vol*10000;
+ const percent=(vol:number)=>vol*100;
+ return <>
+   <Panel wide title="SABR implied volatility smile" tag="Lognormal · synthetic quotes">
+     <Chart showLegend x="Strike · USD" y="Black implied volatility · %" data={[
+       {type:'scatter',mode:'lines',name:'SABR fit',x:fit.strikes,y:fit.fitted_volatilities.map(percent),
+        line:{color:'#84a9ef'}},
+       {type:'scatter',mode:'markers',name:'Synthetic quotes',x:fit.strikes,y:fit.observed_volatilities.map(percent),
+        marker:{color:'#e3b46f',size:7}},
+     ]}/>
+   </Panel>
+   <Panel title="SABR parameter fit" tag={fit.success?'Solver converged':'Check fit diagnostics'}>
+     <Table headers={['Parameter','Initial','Fitted']} rows={(Object.keys(labels) as (keyof typeof labels)[])
+       .map(key=>[labels[key],fit.initial[key],fit.parameters[key]])}/>
+     <Table headers={['Snapshot','Forward (USD)','Maturity (years)']}
+       rows={[[fit.snapshot,fit.forward,fit.maturity]]}/>
+   </Panel>
+   <Panel title="SABR fit diagnostics">
+     <Table headers={['Measure','Result']} rows={[
+       ['Volatility RMSE (bp)',basisPoints(fit.rmse)],['Largest quote error (bp)',basisPoints(fit.max_error)],
+       ['Jacobian rank',fit.rank+' / 3'],['Jacobian condition',fit.condition??'Rank deficient'],
+       ['Evaluations',String(fit.evaluations)],['Active bounds',fit.active_bounds.join(', ')||'None'],
+     ]}/>
+     {!fit.success&&<p>{fit.message}</p>}
+   </Panel>
+   <Panel wide title="SABR quote residuals" tag="Fitted minus observed">
+     <Chart data={[{type:'bar',x:fit.strikes,y:fit.residuals.map(basisPoints),
+       marker:{color:fit.residuals.map(value=>value>=0?'#84a9ef':'#e3b46f')}}]}
+       x="Strike · USD" y="Volatility residual · bp"/>
+   </Panel>
+ </>
 }
 function LookbackView({result}:{result:LookbackResult}){
  const {continuous,simulation:s,monitoring_times:dates}=result;

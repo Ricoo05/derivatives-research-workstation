@@ -67,7 +67,14 @@ class LookbackSettings(PathMonitoring):
     strike_type: Literal["floating", "fixed"] = "floating"
     prior_extremum: float | None = Field(None, gt=0, le=100000)
 
+class SABRCalibrationSettings(StrictModel):
+    beta: float = Field(.5, ge=0, le=1)
+    initial_atm_scale: float = Field(.24, ge=1e-6, le=5)
+    initial_nu: float = Field(.35, ge=0, le=5)
+    initial_rho: float = Field(-.25, ge=-.999, le=.999)
+
 class Settings(HestonParameters):
+    sabr_calibration: SABRCalibrationSettings | None = None
     barrier: BarrierSettings = Field(default_factory=BarrierSettings)
     lookback: LookbackSettings = Field(default_factory=LookbackSettings)
     sobol: SobolRun | None = Field(None, description="Optional Sobol comparison for European and basket options.")

@@ -14,6 +14,13 @@ type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
 const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','▤','▥','§'];
+const sabrDefaults={beta:.5,initial_atm_scale:.24,initial_nu:.35,initial_rho:-.25};
+const sabrFields=[
+ {key:'beta',label:'Fixed beta β',min:0,max:1},
+ {key:'initial_atm_scale',label:'Initial ATM scale',min:.000001,max:5},
+ {key:'initial_nu',label:'Initial vol of vol ν',min:0,max:5},
+ {key:'initial_rho',label:'Initial correlation ρ',min:-.999,max:.999},
+] as const;
 type NumericKey={ [K in keyof Settings]-?:Settings[K] extends number?K:never }[keyof Settings];
 const fields:Partial<Record<NumericKey,string>>={spot:'Spot (USD)',strike:'Strike (USD)',years:'Maturity (years)',rate:'Risk-free rate',dividend:'Dividend yield',vol:'BSM volatility',kappa:'Mean reversion κ',theta:'Long-run variance θ',xi:'Vol of vol ξ',rho:'Correlation ρ',v0:'Initial variance v₀',seed:'Random seed',steps:'Time steps',paths:'Pricing paths',confidence:'Confidence level',physical_vol:'Scenario volatility',days:'Horizon (days)',shock:'Spot shock',vol_shock:'Volatility shock',costs:'Costs (bp)'};
 const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
@@ -65,8 +72,11 @@ function App(){
  const asian=page==='asian'?settings?.asian:null;
  const barrier=page==='barrier'?settings?.barrier:null;
  const lookback=page==='lookback'?settings?.lookback:null;
+ const sabr=page==='calibration'?settings?.sabr_calibration:null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
+ const snapshotId=current?.spec.module==='calibration'&&'snapshot' in current.result
+   ?current.result.snapshot:settings?.snapshot??'SYN-EQ-01';
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
  function nav(p:Page){setPage(p);setPalette(false);setQuery('')}
  async function save(){if(!current)return;try{const v=await api<{id:string}>('experiments',current.spec);setNotice('Saved experiment '+v.id.slice(0,8))}catch(e){setError(String(e))}}
@@ -75,7 +85,7 @@ function App(){
  return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
  <main><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
- <div className="metadata"><span className="dot"/> Synthetic simulation data <span>·</span> SYN-EQ-01 <span>·</span> USD</div>
+ <div className="metadata"><span className="dot"/> Synthetic simulation data <span>·</span> {snapshotId} <span>·</span> USD</div>
  {error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}
  {modulePage&&<div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}><article>
  {current&&<><div className="panels"><Views bundle={current}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
@@ -98,8 +108,19 @@ function App(){
      return {...current,call,lookback:{...current.lookback,prior_extremum:null}};
    });
  }}><option>Call</option><option>Put</option></select></label>}
- {page==='calibration'&&<h3>Initial parameter guess</h3>}
- {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
+ {page==='calibration'&&<label>Calibration model<select value={sabr?'sabr':'heston'}
+   onChange={e=>set('sabr_calibration',e.target.value==='sabr'?sabrDefaults:null)}>
+   <option value="heston">Heston</option><option value="sabr">SABR</option>
+ </select></label>}
+ {page==='calibration'&&!sabr&&<h3>Initial parameter guess</h3>}
+ {sabr&&<fieldset><legend>SABR calibration inputs</legend>
+   {sabrFields.map(({key,label,min,max})=><label key={key}>{label}<input
+     type="number" required min={min} max={max} step="any"
+     value={Number.isFinite(sabr[key])?sabr[key]:''}
+     onChange={e=>set('sabr_calibration',{...sabr,[key]:e.target.valueAsNumber})}/></label>)}
+   <small>Initial ATM scale is α divided by F raised to 1 − β.</small>
+ </fieldset>}
+ {(page==='workbench'?workbenchFields:americanPricing?common:sabr?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    const label=mertonWorkbench&&k==='vol'?'Diffusion volatility':fields[k];
@@ -198,7 +219,7 @@ function App(){
  onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
  </details>}
  {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
- <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?'Fit Heston model':page==='workbench'?'Run simulation':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
+ <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>

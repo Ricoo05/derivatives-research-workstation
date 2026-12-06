@@ -35,6 +35,8 @@ def run(spec:Run):
     engine = 'NumPy basket simulation' if spec.module == 'basket' else ENGINE
     if spec.module == "asian":
         engine = "SciPy scrambled Sobol"
+    if spec.module == "calibration" and spec.settings.sabr_calibration is not None:
+        engine = "Hagan lognormal SABR · SciPy least squares"
     if spec.module == "lookback":
         engine = "Extremum integration · NumPy simulation"
     if spec.module == "barrier":
