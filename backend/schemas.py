@@ -1,5 +1,6 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
+from finos_core.merton import MertonJumps
 
 class StrictModel(BaseModel):
     model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
@@ -26,13 +27,21 @@ class AmericanMonteCarlo(StrictModel):
     valuation_paths: int = Field(65_536, ge=1024, le=1_000_000)
 
 class FFTSettings(StrictModel):
-    model: Literal["BSM", "Heston"] = "BSM"
+    model: Literal["BSM", "Heston", "Merton"] = "BSM"
     points: Literal[4096, 8192, 16384] = 8192
     damping: float = Field(1.5, ge=.2, le=4)
 
 class Settings(HestonParameters):
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
-    model:Literal["Heston","GBM"]="Heston"
+    model:Literal["Heston","GBM","Merton"]="Heston"
+    jump_intensity: float = Field(.6, ge=0, le=50)
+    mean_log_jump: float = Field(-.12, ge=-1.5, le=1.5)
+    jump_vol: float = Field(.25, ge=0, le=1.)
+
+    @property
+    def jumps(self):
+        return MertonJumps(self.jump_intensity, self.mean_log_jump, self.jump_vol)
+
     heston_scheme: Literal["full_truncation", "qe_m"] = Field(
         "full_truncation", description="Variance discretization for Heston workbench paths."
     )

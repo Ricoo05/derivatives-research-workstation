@@ -64,7 +64,7 @@ result = merton_series(100, [90, 100, 110], 1, 0.035, 0.012, 0.20, jumps)
 print(result.prices, result.truncation_bound)
 ```
 
-The Python library also supports `merton_fft` and exact grid simulation via `paths(..., model="Merton", params=jumps)`. [Merton model and validation](docs/validation.md#merton-jump-diffusion)
+Select Merton in the workbench for jump-diffusion paths or in the European pricing lab to compare the FFT strip with the Poisson series. Both views share the jump inputs. The Python library also supports `merton_fft` and exact grid simulation via `paths(..., model="Merton", params=jumps)`. [Merton model and validation](docs/validation.md#merton-jump-diffusion)
 
 ## Verification
 

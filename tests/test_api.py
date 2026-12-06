@@ -133,7 +133,7 @@ def test_legacy_european_replay(monkeypatch, tmp_path):
     assert replay["result"] == old["result"]
 
 
-@pytest.mark.parametrize("model", ["BSM", "Heston"])
+@pytest.mark.parametrize("model", ["BSM", "Heston", "Merton"])
 def test_fft_pricing_comparison(model, monkeypatch, tmp_path):
     monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "pricing", "settings": {"call": False, "paths": 1024, "fft": {
@@ -154,3 +154,26 @@ def test_fft_pricing_comparison(model, monkeypatch, tmp_path):
     restored = client.get("/api/experiments/" + saved.json()["id"]).json()
     assert restored["result"] == result
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_workbench_merton_paths_and_replay(monkeypatch, tmp_path):
+    from finos_core.merton import MertonJumps
+
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    parameters = {"jump_intensity": 1.4, "mean_log_jump": -.2, "jump_vol": .35}
+    spec = {"module": "workbench", "settings": {"model": "Merton", "steps": 16, "paths": 1024, **parameters}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["simulation_scheme"] == "exact"
+    spots, variance = paths(
+        100, 1., .035, .012, .2, 16, 1024, 42, "Merton", MertonJumps(1.4, -.2, .35),
+    )
+    assert result["paths"] == spots[:, :12].T.tolist()
+    assert result["variance"] == variance[:, :12].T.tolist()
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+    assert client.post("/api/run", json={"settings": {"jump_intensity": -1}}).status_code == 422

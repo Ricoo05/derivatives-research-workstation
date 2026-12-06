@@ -23,6 +23,11 @@ const americanMonteCarloFields=[
  {key:'training_paths',label:'Training paths',min:1024,max:65536},
  {key:'valuation_paths',label:'Valuation paths',min:1024,max:1000000},
 ] as const;
+const jumpFields=[
+ {key:'jump_intensity',label:'Jumps per year',value:.6,min:0,max:50},
+ {key:'mean_log_jump',label:'Mean log jump',value:-.12,min:-1.5,max:1.5},
+ {key:'jump_vol',label:'Jump volatility',value:.25,min:0,max:1},
+] as const;
 function readLayout(){try{return JSON.parse(localStorage.getItem('finos.layout.v1')||'{}')}catch{return {}}}
 function exportJSON(bundle:Result){const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='finos-'+bundle.spec.module+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function App(){
@@ -38,7 +43,7 @@ function App(){
  const modulePage=page in names;
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
  async function compute(p:Module,s:Settings){const id=++serial.current;setBusy(true);setError('');setNotice('');
- try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current)setBundle(b)}
+ try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current){setBundle(b);setSettings(current=>current===s?b.spec.settings:current)}}
  catch(e){if(id===serial.current)setError(String(e))}
  finally{if(id===serial.current)setBusy(false)}}
  useEffect(()=>{api<{settings:Settings}>('snapshot').then(d=>setSettings(d.settings)).catch(e=>{setError(String(e));setBusy(false)})},[]);
@@ -52,6 +57,8 @@ function App(){
  useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();setPalette(v=>!v)}if(e.key==='Escape')setPalette(false)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
  const fft=page==='pricing'&&!americanPricing?settings?.fft:null;
+ const mertonWorkbench=page==='workbench'&&settings?.model==='Merton';
+ const workbenchFields:NumericKey[]=mertonWorkbench?['spot','strike','vol']:primaryWorkbenchFields;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
@@ -68,7 +75,7 @@ function App(){
  {current&&<><div className="panels"><Views bundle={current}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
  {!current&&<p role="status">{busy?'Calculating research output…':'No result available.'}</p>}</article>
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
- {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}><option>Heston</option><option>GBM</option></select></label>}
+ {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}><option>Heston</option><option>GBM</option><option>Merton</option></select></label>}
  {page==='workbench'&&settings.model==='Heston'&&<label>Heston scheme
    <select value={settings.heston_scheme??'full_truncation'}
      onChange={e=>set('heston_scheme',e.target.value==='qe_m'?'qe_m':'full_truncation')}>
@@ -79,10 +86,11 @@ function App(){
  {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
  {['workbench','pricing','hedging'].includes(page)&&<label>{page==='pricing'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>set('call',e.target.value==='Call')}><option>Call</option><option>Put</option></select></label>}
  {page==='calibration'&&<h3>Initial parameter guess</h3>}
- {(page==='workbench'?primaryWorkbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
+ {(page==='workbench'?workbenchFields:americanPricing?common:controls[page as Module]).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
-   return <label key={k}>{fields[k]}<input required aria-label={fields[k]} type="number" step="any"
+   const label=mertonWorkbench&&k==='vol'?'Diffusion volatility':fields[k];
+   return <label key={k}>{label}<input required aria-label={label} type="number" step="any"
      value={Number.isFinite(value)?value:''} onChange={e=>{
        if(initial)set('calibration_initial',{...initial,[k]:e.target.valueAsNumber});
        else set(k,e.target.valueAsNumber);
@@ -91,8 +99,8 @@ function App(){
  {page==='pricing'&&!americanPricing&&<fieldset><legend>FFT strike comparison</legend>
    <label>FFT model<select value={fft?.model??'off'} onChange={e=>{
      const model=e.target.value;
-     set('fft',model==='BSM'||model==='Heston'?{model,points:fft?.points??8192,damping:fft?.damping??1.5}:null);
-   }}><option value="off">Off</option><option value="BSM">BSM</option><option value="Heston">Heston</option></select></label>
+     set('fft',model==='BSM'||model==='Heston'||model==='Merton'?{model,points:fft?.points??8192,damping:fft?.damping??1.5}:null);
+   }}><option value="off">Off</option><option value="BSM">BSM</option><option value="Heston">Heston</option><option value="Merton">Merton</option></select></label>
    {fft&&<>
      <label>FFT points<select value={fft.points} onChange={e=>set('fft',{...fft,points:+e.target.value})}>
        {[4096,8192,16384].map(n=><option key={n}>{n}</option>)}
@@ -103,6 +111,11 @@ function App(){
      {fft.model==='Heston'&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
        value={Number.isFinite(settings[k])?settings[k]:''} onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
    </>}
+ </fieldset>}
+ {(mertonWorkbench||fft?.model==='Merton')&&<fieldset><legend>Merton jumps</legend>
+   {jumpFields.map(({key,label,value,min,max})=><label key={key}>{label}<input type="number" required
+     step="any" min={min} max={max} value={Number.isFinite(settings[key]??value)?(settings[key]??value):''}
+     onChange={e=>set(key,e.target.valueAsNumber)}/></label>)}
  </fieldset>}
  {americanPricing&&<fieldset><legend>Monte Carlo comparison</legend>
    <label>Longstaff–Schwartz<select value={americanMC?'on':'off'}
@@ -120,12 +133,12 @@ function App(){
    </>}
  </fieldset>}
  {page==='workbench'&&<details className="simulation-settings" onInvalid={e=>{e.currentTarget.open=true}}><summary>Simulation settings</summary>
- {controls.workbench.filter(k=>!primaryWorkbenchFields.includes(k)).map(k=><label key={k}>{fields[k]}<input
+ {controls.workbench.filter(k=>!workbenchFields.includes(k)&&(!mertonWorkbench||!hp.includes(k))).map(k=><label key={k}>{fields[k]}<input
  aria-label={fields[k]} type="number" required step="any" value={Number.isFinite(settings[k])?settings[k]:''}
  onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
  </details>}
  {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
- <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?'Fit Heston model':page==='workbench'?'Run simulation':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
+ <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?'Fit Heston model':page==='workbench'?'Run simulation':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>
@@ -135,7 +148,7 @@ function App(){
      <td>{r.workload}</td><td>{r.engine??'—'}</td><td>{r.workers??'—'}</td><td>{r.count}</td><td>{num(r.median_ms,3)}</td>
    </tr>)}</tbody></table></div>
  </Panel>}
- {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston path simulation offers full-truncation Euler and the martingale-corrected quadratic-exponential scheme. The scheme applies to simulated paths and terminal distributions. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
+ {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston path simulation offers full-truncation Euler and the martingale-corrected quadratic-exponential scheme. The scheme applies to simulated paths and terminal distributions. Merton uses exact grid transitions with lognormal jumps and flat diffusion volatility. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
  </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
 }

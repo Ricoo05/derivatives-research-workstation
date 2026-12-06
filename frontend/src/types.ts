@@ -22,13 +22,14 @@ export const hestonSchemes = {
  qe_m:'Quadratic exponential (QE-M)',
 } as const;
 type HestonScheme=keyof typeof hestonSchemes;
-export interface FFTSettings {model:'BSM'|'Heston';points:number;damping:number}
+export interface FFTSettings {model:'BSM'|'Heston'|'Merton';points:number;damping:number}
 export interface FFTComparison {
  model:FFTSettings['model'];strikes:number[];prices:number[];reference:number[];
  grids:{points:number;frequency_step:number}[];
+ jump_count_range?:[number,number];max_truncation_bound?:number;
  max_reference_difference:number;max_cutoff_difference:number;max_period_difference:number;
 }
-export interface Settings {fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM';heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface Settings {fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}

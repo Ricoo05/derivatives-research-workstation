@@ -13,13 +13,15 @@ export function Views({bundle}:{bundle:Result}){
  const mod=bundle.spec.module,d=bundle.result;
  if(mod==='workbench'){
  const w=d as Workbench;const series=variance?w.variance:w.paths;const colors=['#8ea9e2','#5f9c9b','#a59cce','#c59f72','#71a7c5','#83b794'];
- const spot = bundle.spec.settings.spot;
+ const {spot,model}=bundle.spec.settings;
+ const pathTitle={Heston:'Heston stochastic volatility',GBM:'Geometric Brownian motion',Merton:'Merton jump diffusion'}[model];
+ const varianceTitle=model==='Merton'?'Diffusion variance':'Instantaneous variance';
  return <>
-   <Panel title={bundle.spec.settings.model==='Heston'?'Heston stochastic volatility':'Geometric Brownian motion'}
-     tag={w.simulation_scheme==='exact'||bundle.spec.settings.model==='GBM'?'Exact transitions':hestonSchemes[w.simulation_scheme??'full_truncation']} wide>
+   <Panel title={pathTitle}
+     tag={w.simulation_scheme==='exact'||model!=='Heston'?'Exact transitions':hestonSchemes[w.simulation_scheme??'full_truncation']} wide>
      <div className="plot-controls"><button aria-pressed={!variance} onClick={()=>setVariance(false)}>Normalized spot</button><button aria-pressed={variance} onClick={()=>setVariance(true)}>Variance</button></div>
      <Chart data={series.map((v,i)=>line(w.times,variance?v:v.map(s=>100*s/spot),'Path '+(i+1),colors[i%colors.length]))}
-       x="Time · years" y={variance?'Instantaneous variance':'Normalized spot'} height={252}/>
+       x="Time · years" y={variance?varianceTitle:'Normalized spot'} height={252}/>
    </Panel>
    <Panel title="Volatility surface" tag="Heston"><SurfacePlot s={w.surface}/></Panel>
    <Panel title="MC convergence" tag="European BSM · 95% CI"><Curve p={w.pricing}/></Panel>
@@ -86,7 +88,7 @@ function LongstaffSchwartz({p}:{p:LSMEstimate}){
  </Panel>
 }
 function FFTStrip({p}:{p:FFTComparison}){
- const reference=p.model==='Heston'?'Gauss–Legendre':'Black–Scholes–Merton';
+ const reference={Heston:'Gauss–Legendre',BSM:'Black–Scholes–Merton',Merton:'Poisson series'}[p.model];
  return <>
    <Panel title={p.model+' FFT strike comparison'} tag="Carr–Madan and reference" wide>
      <Chart data={[
@@ -97,9 +99,11 @@ function FFTStrip({p}:{p:FFTComparison}){
    <Panel title="FFT grid diagnostics" tag="Maximum differences · USD" wide>
      <Table headers={['Measure','USD']} rows={[
        ['FFT vs '+reference,p.max_reference_difference.toExponential(3)],
+       ...(p.max_truncation_bound===undefined?[]:[['Poisson truncation bound',p.max_truncation_bound.toExponential(3)]]),
        ['Higher frequency cutoff and finer strike spacing',p.max_cutoff_difference.toExponential(3)],
        ['Wider log-strike period at fixed strike spacing',p.max_period_difference.toExponential(3)],
      ]}/>
+     {p.jump_count_range&&<p>Poisson counts {p.jump_count_range[0]} to {p.jump_count_range[1]} retained.</p>}
      <Table headers={['Grid','FFT points','Frequency spacing']} rows={p.grids.map((grid,i)=>[
        ['Base','Higher cutoff','Wider period'][i],num(grid.points,0),String(grid.frequency_step),
      ])}/>

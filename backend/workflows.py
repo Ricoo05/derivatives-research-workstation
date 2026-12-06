@@ -4,7 +4,8 @@ from functools import lru_cache
 import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
-from finos_core.fft import bsm_fft,heston_fft
+from finos_core.fft import bsm_fft,heston_fft,merton_fft
+from finos_core.merton import merton_series
 from finos_core.heston import surface,calibrate,heston_calls
 from finos_core.lsm import longstaff_schwartz
 from finos_core.processes import paths
@@ -59,8 +60,17 @@ def fft_comparison(c):
     config = c.fft
     strikes = c.strike * np.linspace(.8, 1.2, 41)
     args = c.spot, strikes, c.years, c.rate, c.dividend
-    if config.model == "Heston":
-        solver, model_args = heston_fft, c.heston
+    diagnostics = {}
+    if config.model == "Merton":
+        solver, model_args = merton_fft, (c.vol, c.jumps)
+        series = merton_series(*args, *model_args, c.call)
+        reference = series.prices
+        diagnostics = dict(
+            jump_count_range=series.jump_count_range,
+            max_truncation_bound=float(np.max(series.truncation_bound)),
+        )
+    elif config.model == "Heston":
+        solver, model_args = heston_fft, (c.heston,)
         coarse = heston_calls(*args, c.heston, order=320, cutoff=600)
         reference = heston_calls(*args, c.heston, order=448, cutoff=900)
         if np.max(np.abs(coarse-reference)) > 2e-6*c.spot:
@@ -68,7 +78,7 @@ def fft_comparison(c):
         if not c.call:
             reference += strikes*np.exp(-c.rate*c.years) - c.spot*np.exp(-c.dividend*c.years)
     else:
-        solver, model_args = bsm_fft, c.vol
+        solver, model_args = bsm_fft, (c.vol,)
         reference = np.array([
             price(Contract(c.spot, strike, c.years, c.rate, c.dividend, c.vol, c.call)) for strike in strikes
         ])
@@ -79,7 +89,7 @@ def fft_comparison(c):
         (4*config.points, .03125),
     ]
     computed = [
-        solver(*args, model_args, c.call, n=points, frequency_step=step, damping=config.damping)
+        solver(*args, *model_args, c.call, n=points, frequency_step=step, damping=config.damping)
         for points, step in grids
     ]
     baseline, fine, wide = computed
@@ -89,6 +99,7 @@ def fft_comparison(c):
         max_reference_difference=float(np.max(np.abs(baseline - reference))),
         max_cutoff_difference=float(np.max(np.abs(baseline - fine))),
         max_period_difference=float(np.max(np.abs(fine - wide))),
+        **diagnostics,
     )
 
 def execute(module,c):
@@ -117,7 +128,8 @@ def execute(module,c):
         return hedge(c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.physical_vol,c.steps,1024,c.seed,c.costs,c.call)
     if module!="workbench": raise ValueError("Unknown research module")
     scheme = c.heston_scheme if c.model == "Heston" else "exact"
-    spot,var=paths(c.spot,c.years,c.rate,c.dividend,c.vol,c.steps,1024,c.seed,c.model,c.heston,scheme=scheme)
+    parameters = c.jumps if c.model == "Merton" else c.heston
+    spot,var=paths(c.spot,c.years,c.rate,c.dividend,c.vol,c.steps,1024,c.seed,c.model,parameters,scheme=scheme)
     return dict(simulation_scheme=scheme,times=np.linspace(0,c.years,c.steps+1).tolist(),paths=spot[:,:12].T.tolist(),
                 variance=var[:,:12].T.tolist(),terminal=spot[-1].tolist(),mean=spot.mean(axis=1).tolist(),
                 quantiles=np.quantile(spot,[.05,.95],axis=1).tolist(),surface=surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston),

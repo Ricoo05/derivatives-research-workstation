@@ -75,6 +75,17 @@ def accept(page, url, screenshots):
     assert exported_qem["result"] == simulation
     assert exported_qem["spec"]["settings"]["heston_scheme"] == "qe_m"
 
+    page.get_by_role("combobox", name="Simulation model").select_option("Merton")
+    page.get_by_label("Jumps per year").fill("1.4")
+    with page.expect_response("**/api/run") as jump_paths:
+        page.get_by_role("button", name="Run simulation").click()
+    assert jump_paths.value.ok, jump_paths.value.json()
+    assert jump_paths.value.json()["spec"]["settings"]["jump_intensity"] == 1.4
+    assert jump_paths.value.json()["result"]["paths"] != simulation["paths"]
+    expect(page.get_by_role("heading", name="Merton jump diffusion")).to_be_visible()
+    expect(page.get_by_role("combobox", name="Heston scheme")).to_be_hidden()
+    capture(page, screenshots / "workbench-merton.png")
+
     initial = navigation("Pricing laboratory", "pricing", "European option valuation")["result"]
     # A valid 95% interval can miss the true price. Check its construction
     # separately from a five-standard-error statistical regression threshold.
@@ -104,6 +115,18 @@ def accept(page, url, screenshots):
     expect(page.get_by_role("heading", name="FFT grid diagnostics")).to_be_visible()
     expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
     capture(page, screenshots / "pricing-fft.png")
+    page.get_by_role("combobox", name="FFT model").select_option("Merton")
+    expect(page.get_by_label("Jumps per year")).to_have_value("1.4")
+    with page.expect_response("**/api/run") as jump_prices:
+        page.get_by_role("button", name="Run calculation").click()
+    assert jump_prices.value.ok, jump_prices.value.json()
+    strip = jump_prices.value.json()["result"]["fft"]
+    assert strip["model"] == "Merton" and strip["max_reference_difference"] < .00002
+    assert 0 < strip["max_truncation_bound"] < 1e-9
+    expect(page.get_by_role("heading", name="Merton FFT strike comparison")).to_be_visible()
+    expect(page.get_by_role("row", name="Poisson truncation bound", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "pricing-merton.png")
     with page.expect_response("**/api/experiments") as saved_fft:
         page.get_by_role("button", name="Save experiment").click()
     assert saved_fft.value.status == 201
@@ -117,7 +140,8 @@ def accept(page, url, screenshots):
         page.get_by_role("button", name="Export result").click()
     exported_fft = json.loads(downloaded_fft.value.path().read_text(encoding="utf8"))
     assert exported_fft["result"]["fft"] == strip
-    assert exported_fft["spec"]["settings"]["fft"] == {"model":"Heston","points":16384,"damping":.5}
+    assert exported_fft["spec"]["settings"]["fft"] == {"model":"Merton","points":16384,"damping":.5}
+    assert exported_fft["spec"]["settings"]["jump_intensity"] == 1.4
 
     page.get_by_label("Exercise style").select_option("american")
     page.get_by_label("Option type").select_option("Put")
