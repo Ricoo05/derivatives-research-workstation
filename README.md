@@ -117,6 +117,19 @@ print(continuous, discrete.value, discrete.standard_error)
 
 Omit the strike for a floating lookback or supply `strike` for a fixed-strike payoff. The Lookback laboratory exposes both strike conventions, an optional prior extremum and either continuous monitoring or equally spaced future observations. It displays the continuous reference, Monte Carlo estimate and sampling interval. [Published comparisons and monitoring conventions](docs/validation.md#lookback-extrema-and-monitoring)
 
+## Fit a SABR volatility smile
+
+```python
+from finos_core.sabr import SABRParameters, calibrate_sabr, sabr_implied_volatility
+
+strikes = [80, 90, 100, 110, 120]
+synthetic = sabr_implied_volatility(100, strikes, 1, SABRParameters(2.0, 0.5, 0.45, -0.4))
+fit = calibrate_sabr(100, strikes, 1, synthetic, beta=0.5)
+print(fit.parameters, fit.rmse, fit.rank)
+```
+
+The Python API fits one expiry at a time with fixed beta and optional quote weights. Volatilities are decimal Black implied volatilities. [Reference comparison, solver bounds and diagnostics](docs/validation.md#sabr-lognormal-smile-and-calibration)
+
 ## Verification
 
 ```text
