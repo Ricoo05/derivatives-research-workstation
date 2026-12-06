@@ -123,6 +123,7 @@ def test_legacy_european_replay(monkeypatch, tmp_path):
     spec = {"module": "pricing", "settings": {"call": False, "paths": 1024}}
     old = client.post("/api/run", json=spec).json()
     assert old["spec"]["settings"].pop("exercise_style") == "european"
+    assert old["spec"]["settings"].pop("fft") is None
     with closing(db()) as con, con:
         con.execute("INSERT INTO experiments VALUES(?,?,?)", ("legacy", "2025-01-01", json.dumps(old)))
     loaded = client.get("/api/experiments/legacy").json()
@@ -130,3 +131,26 @@ def test_legacy_european_replay(monkeypatch, tmp_path):
     replay = client.post("/api/run", json=loaded["spec"]).json()
     assert replay["spec"]["settings"]["exercise_style"] == "european"
     assert replay["result"] == old["result"]
+
+
+@pytest.mark.parametrize("model", ["BSM", "Heston"])
+def test_fft_pricing_comparison(model, monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "pricing", "settings": {"call": False, "paths": 1024, "fft": {
+        "model": model, "points": 8192, "damping": .5,
+    }}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    comparison = result["fft"]
+    assert comparison["model"] == model
+    assert len(comparison["strikes"]) == len(comparison["prices"]) == 41
+    assert comparison["strikes"][20] == 100
+    assert comparison["max_reference_difference"] < .00002
+    center = comparison["reference"][20]
+    assert (center == result["analytical"]) if model == "BSM" else (abs(center - result["analytical"]) > .01)
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result

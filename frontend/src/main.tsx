@@ -51,6 +51,7 @@ function App(){
  },[page,ready]);
  useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();setPalette(v=>!v)}if(e.key==='Escape')setPalette(false)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
+ const fft=page==='pricing'&&!americanPricing?settings?.fft:null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
@@ -87,6 +88,22 @@ function App(){
        else set(k,e.target.valueAsNumber);
      }}/></label>
  })}
+ {page==='pricing'&&!americanPricing&&<fieldset><legend>FFT strike comparison</legend>
+   <label>FFT model<select value={fft?.model??'off'} onChange={e=>{
+     const model=e.target.value;
+     set('fft',model==='BSM'||model==='Heston'?{model,points:fft?.points??8192,damping:fft?.damping??1.5}:null);
+   }}><option value="off">Off</option><option value="BSM">BSM</option><option value="Heston">Heston</option></select></label>
+   {fft&&<>
+     <label>FFT points<select value={fft.points} onChange={e=>set('fft',{...fft,points:+e.target.value})}>
+       {[4096,8192,16384].map(n=><option key={n}>{n}</option>)}
+     </select></label>
+     <label>Damping<input type="number" required min=".2" max="4" step="any"
+       value={Number.isFinite(fft.damping)?fft.damping:''}
+       onChange={e=>set('fft',{...fft,damping:e.target.valueAsNumber})}/></label>
+     {fft.model==='Heston'&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
+       value={Number.isFinite(settings[k])?settings[k]:''} onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
+   </>}
+ </fieldset>}
  {americanPricing&&<fieldset><legend>Monte Carlo comparison</legend>
    <label>Longstaff–Schwartz<select value={americanMC?'on':'off'}
     onChange={e=>set('american_mc',e.target.value==='on'?americanMonteCarloDefaults:null)}>

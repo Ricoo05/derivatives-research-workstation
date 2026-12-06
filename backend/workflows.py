@@ -4,7 +4,8 @@ from functools import lru_cache
 import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
-from finos_core.heston import surface,calibrate
+from finos_core.fft import bsm_fft,heston_fft
+from finos_core.heston import surface,calibrate,heston_calls
 from finos_core.lsm import longstaff_schwartz
 from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
@@ -53,9 +54,51 @@ def american_pricing(c):
         result["lsm"] = asdict(longstaff_schwartz(*args, seed=c.seed, **c.american_mc.model_dump()))
     return result
 
+
+def fft_comparison(c):
+    config = c.fft
+    strikes = c.strike * np.linspace(.8, 1.2, 41)
+    args = c.spot, strikes, c.years, c.rate, c.dividend
+    if config.model == "Heston":
+        solver, model_args = heston_fft, c.heston
+        coarse = heston_calls(*args, c.heston, order=320, cutoff=600)
+        reference = heston_calls(*args, c.heston, order=448, cutoff=900)
+        if np.max(np.abs(coarse-reference)) > 2e-6*c.spot:
+            raise ValueError("Heston reference quadrature failed its refinement check")
+        if not c.call:
+            reference += strikes*np.exp(-c.rate*c.years) - c.spot*np.exp(-c.dividend*c.years)
+    else:
+        solver, model_args = bsm_fft, c.vol
+        reference = np.array([
+            price(Contract(c.spot, strike, c.years, c.rate, c.dividend, c.vol, c.call)) for strike in strikes
+        ])
+
+    grids = [
+        (config.points, .0625),
+        (2*config.points, .0625),
+        (4*config.points, .03125),
+    ]
+    computed = [
+        solver(*args, model_args, c.call, n=points, frequency_step=step, damping=config.damping)
+        for points, step in grids
+    ]
+    baseline, fine, wide = computed
+    return dict(
+        model=config.model, strikes=strikes.tolist(), prices=baseline.tolist(), reference=reference.tolist(),
+        grids=[dict(points=points, frequency_step=step) for points, step in grids],
+        max_reference_difference=float(np.max(np.abs(baseline - reference))),
+        max_cutoff_difference=float(np.max(np.abs(baseline - fine))),
+        max_period_difference=float(np.max(np.abs(fine - wide))),
+    )
+
 def execute(module,c):
     if module=="pricing":
-        return american_pricing(c) if c.exercise_style=="american" else pricing(c)
+        if c.exercise_style=="american":
+            return american_pricing(c)
+        result = pricing(c)
+        if c.fft is not None:
+            result["fft"] = fft_comparison(c)
+        return result
     strikes,tenors=grid(c.spot)
     if module=="surface": return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     if module=="calibration":

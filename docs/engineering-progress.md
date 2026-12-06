@@ -81,4 +81,6 @@ The workbench now lets users select QE-M or full-truncation Euler. The chart and
 
 ## Carr–Madan FFT pricing
 
-Added Python strike-grid pricing under Black–Scholes–Merton and Heston, with separate call and put contours, a Heston moment-horizon check and an alias bound for the in-the-money tail. Validated against closed form and independent Riccati–cosine prices. The portable suite recorded 108 passed with 21 live QuantLib skips. For 4,096 Heston strikes, the FFT differed from the direct quadrature by at most $0.00000066. The priced strip, damping settings and refinement diagnostics can next be exposed in the pricing laboratory. [Grid refinement and cross-method results](validation.md#carrmadan-fft)
+Added Python strike-grid pricing under Black–Scholes–Merton and Heston, with separate call and put contours, a Heston moment-horizon check and an alias bound for the in-the-money tail. Validated against closed form and independent Riccati–cosine prices. For 4,096 Heston strikes, the FFT differed from direct quadrature by at most $0.00000066. [Grid refinement and cross-method results](validation.md#carrmadan-fft)
+
+The European pricing laboratory now compares a 41-strike FFT strip against the selected model's reference and shows differences across three grids. The live Heston example differed from refined Gauss–Legendre quadrature by at most $0.00000004 per option. Edge verified setting changes, saving, replay and JSON export. The portable suite passed 110 tests with 21 live QuantLib skips. [FFT pricing lab screenshot](screenshots/pricing-fft.png)

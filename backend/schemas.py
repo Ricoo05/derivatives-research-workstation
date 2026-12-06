@@ -25,6 +25,11 @@ class AmericanMonteCarlo(StrictModel):
     training_paths: int = Field(32_768, ge=1024, le=65_536)
     valuation_paths: int = Field(65_536, ge=1024, le=1_000_000)
 
+class FFTSettings(StrictModel):
+    model: Literal["BSM", "Heston"] = "BSM"
+    points: Literal[4096, 8192, 16384] = 8192
+    damping: float = Field(1.5, ge=.2, le=4)
+
 class Settings(HestonParameters):
     snapshot:Literal["SYN-EQ-01"]="SYN-EQ-01"
     model:Literal["Heston","GBM"]="Heston"
@@ -45,6 +50,7 @@ class Settings(HestonParameters):
     american_mc: AmericanMonteCarlo | None = Field(
         None, description="Optional Longstaff–Schwartz comparison in the American pricing laboratory."
     )
+    fft: FFTSettings | None = Field(None, description="Optional European strike-grid comparison.")
     seed:int=Field(42,ge=0,le=2147483647)
     steps:int=Field(96,ge=8,le=512)
     paths:int=Field(65536,ge=1024,le=1000000,multiple_of=2)

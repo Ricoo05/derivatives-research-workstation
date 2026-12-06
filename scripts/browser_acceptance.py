@@ -91,6 +91,34 @@ def accept(page, url, screenshots):
     expect(page.get_by_text(f'{new["result"]["analytical"]:.4f}', exact=True)).to_be_visible()
     capture(page, screenshots / "pricing.png")
 
+    assert "fft" not in new["result"]
+    page.get_by_role("combobox", name="FFT model").select_option("Heston")
+    page.get_by_role("combobox", name="FFT points").select_option("16384")
+    page.get_by_label("Damping").fill(".5")
+    with page.expect_response("**/api/run") as fft:
+        page.get_by_role("button", name="Run calculation").click()
+    assert fft.value.ok, fft.value.json()
+    strip = fft.value.json()["result"]["fft"]
+    assert strip["grids"][0]["points"] == 16384 and strip["max_reference_difference"] < .00002
+    expect(page.get_by_role("heading", name="Heston FFT strike comparison")).to_be_visible()
+    expect(page.get_by_role("heading", name="FFT grid diagnostics")).to_be_visible()
+    expect(page.get_by_role("button", name="Save experiment")).to_be_enabled()
+    capture(page, screenshots / "pricing-fft.png")
+    with page.expect_response("**/api/experiments") as saved_fft:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_fft.value.status == 201
+    fft_id = saved_fft.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_fft:
+        page.locator(".entry").filter(has_text=fft_id[:8]).get_by_role("button", name="Reload and reproduce").click()
+    assert replay_fft.value.json()["result"]["fft"] == strip
+    expect(page.get_by_role("combobox", name="FFT points")).to_have_value("16384")
+    with page.expect_download() as downloaded_fft:
+        page.get_by_role("button", name="Export result").click()
+    exported_fft = json.loads(downloaded_fft.value.path().read_text(encoding="utf8"))
+    assert exported_fft["result"]["fft"] == strip
+    assert exported_fft["spec"]["settings"]["fft"] == {"model":"Heston","points":16384,"damping":.5}
+
     page.get_by_label("Exercise style").select_option("american")
     page.get_by_label("Option type").select_option("Put")
     page.get_by_label("Strike (USD)").fill("100")
