@@ -50,7 +50,7 @@ python -m scripts.browser_acceptance
 python -m scripts.benchmark
 ```
 
-The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Local validation results](docs/validation.md) · [Benchmark samples](benchmarks/results.json) · [Engineering progress](docs/engineering-progress.md)
+The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Validation results and test logs](docs/validation.md) · [Windows samples](benchmarks/results.json) · [Linux native samples](benchmarks/linux-native-c13e339.json) · [Engineering progress](docs/engineering-progress.md)
 
 ## Reproduce the research
 

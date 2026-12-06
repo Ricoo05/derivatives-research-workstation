@@ -1,0 +1,103 @@
+release-config 0
+release-build 0
+release-ctest 0
+sanitizer-config 0
+sanitizer-build 0
+sanitizer-ctest 0
+extension-build 0
+native-import 0
+pytest 0
+benchmark 0
+numerical-diagnostics 0
+source-integrity 0
+
+======================== 67 passed, 1 warning in 2.16s =========================
+Wall: 2.970 s, user: 2.629 s, system: 0.322 s
+Command: env PYTHONPATH=/workspace/work/source python ../numerical.py
+{
+  "black_quantlib_max_abs_error": 2.842170943040401e-14,
+  "black_quantlib_cases": 18,
+  "heston_quantlib_max_abs_error": 8.72901750881283e-12,
+  "heston_quantlib_cases": 12,
+  "calibration_rmse": 6.805373705901262e-10,
+  "benchmark_calibration_rmse": 1.8065147669324102e-12,
+  "benchmark_calibration_refinement_error": 3.367972567502875e-12,
+  "calibration_max_abs_parameter_error": 3.776684631695559e-09,
+  "black_100_atm": 10.450583572185558,
+  "black_100_atm_abs_error_vs_ctest_reference": 7.105427357601002e-15
+}
+Wall: 1.292 s, user: 1.182 s, system: 0.108 s
+
+
+Command: ctest --test-dir ../release -j 1 -V
+UpdateCTestConfiguration  from :/workspace/work/release/DartConfiguration.tcl
+Test project /workspace/work/release
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: pricing_and_determinism
+
+1: Test command: /workspace/work/release/core_test
+1: Working Directory: /workspace/work/release
+1: Test timeout computed to be: 10000000
+1: Analytical reference, statistical accuracy and thread determinism passed
+1/1 Test #1: pricing_and_determinism ..........   Passed    0.01 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.01 sec
+Wall: 0.144 s, user: 0.111 s, system: 0.034 s
+Command: ctest --test-dir ../sanitizer -j 1 -V
+UpdateCTestConfiguration  from :/workspace/work/sanitizer/DartConfiguration.tcl
+Test project /workspace/work/sanitizer
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: pricing_and_determinism
+
+1: Test command: /workspace/work/sanitizer/core_test
+1: Working Directory: /workspace/work/sanitizer
+1: Test timeout computed to be: 10000000
+1: Analytical reference, statistical accuracy and thread determinism passed
+1/1 Test #1: pricing_and_determinism ..........   Passed    0.04 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.04 sec
+Wall: 0.197 s, user: 0.160 s, system: 0.050 s
+Command: python -m scripts.benchmark
+Antithetic GBM 10000 0.228
+Antithetic GBM 10000 0.24
+Antithetic GBM 100000 2.86
+Antithetic GBM 100000 1.279
+Antithetic GBM 1000000 25.479
+Antithetic GBM 1000000 12.065
+Portfolio marks and Greeks 100 0.428
+Portfolio marks and Greeks 1000 4.808
+Portfolio marks and Greeks 10000 56.248
+Crank–Nicolson 80 4.106
+Crank–Nicolson 160 9.232
+Crank–Nicolson 320 21.386
+Heston surface 78 6.716
+Heston calibration 78 116.001
+Wall: 2.705 s, user: 2.720 s, system: 0.101 s
+Command: python -c import\ finos_core\,\ finos_core._native\,\ QuantLib\;\ print\(finos_core.ENGINE\,\ finos_core._native.__file__\,\ QuantLib.__version__\)\;\ assert\ finos_core.ENGINE\ ==\ \"C++20\"
+C++20 /workspace/work/venv/lib/python3.12/site-packages/finos_core/_native.cpython-312-x86_64-linux-gnu.so 1.44
+Wall: 0.117 s, user: 0.092 s, system: 0.025 s
+=============================== warnings summary ===============================
+../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/work/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+work/logs/release-build.log:Wall: 2.198 s, user: 2.476 s, system: 0.519 s
+work/logs/extension-build.log:Wall: 12.153 s, user: 10.324 s, system: 0.758 s
+work/logs/sanitizer-build.log:Wall: 2.185 s, user: 2.482 s, system: 0.249 s

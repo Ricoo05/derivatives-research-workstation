@@ -57,15 +57,15 @@ The C++20 layer covers analytical European pricing and terminal Monte Carlo. It 
 
 ### 10. Experimental methodology
 
-Convergence studies use a European call with S = K = 100, T = 1, r = 5%, q = 0 and σ = 20%. Monte Carlo uses 24 replications with seeds 42–65. PDE time and spatial counts increase together. Benchmarks use five timed repetitions after a warm-up on an Intel Core i7-10750H with Python 3.13.2. The executed study backend is NumPy with SciPy.
+The European call uses S = K = 100, T = 1, r = 5%, q = 0 and σ = 20%. Monte Carlo uses seeds 42–65. PDE time and space counts increase together. Timings are medians of five repetitions after warm-up. The portable studies used NumPy/SciPy on an Intel i7-10750H with Python 3.13.2.
 
 ### 11. Empirical validation
 
-Direct discounted-payoff integration independently validates European prices. A numerical Riccati ODE and Fourier-cosine put expansion, converted by parity, independently validate 12 Heston call prices. Their maximum absolute discrepancy is USD 1.87e-11. A displaced fit to independent noiseless quotes achieved a maximum error below USD 2.82e-12 at three withheld strikes and a withheld maturity. The portable suite passed 46 cases and skipped 21 cases requiring live QuantLib.
+Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference within USD 1.87e-11. A fit to noiseless quotes priced three withheld strikes at a new maturity within USD 2.82e-12. Linux passed all 67 tests with the native binding and QuantLib required. Maximum discrepancies against QuantLib were USD 2.85e-14 or less for 18 Black prices and USD 8.73e-12 or less for 12 Heston prices.
 
 ### 12. Performance benchmarks
 
-| Workload | Size | Median |
+| Workload | Size | Windows NumPy/SciPy median |
 | --- | ---: | ---: |
 | Antithetic terminal GBM | 1 million paths | 13.074 ms |
 | Portfolio marks and Greeks | 10,000 positions | 78.293 ms |
@@ -81,11 +81,11 @@ At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and
 
 ### 14. Limitations
 
-The experiments use synthetic data and flat rates. The risk study covers one equity factor and one currency and uses a constant-volatility marking rule. Hedge simulation approximates continuous dividend accrual between discrete rebalances. The reported results cover European contracts. The 21 live QuantLib tests and native runtime checks remain open because Windows Application Control blocked the libraries and locally compiled executable. Native throughput and sanitizers still require measured runs.
+The experiments use synthetic data and flat rates. The risk study covers one equity factor and one currency and uses a constant-volatility marking rule. Hedge simulation approximates continuous dividend accrual between discrete rebalances. The reported results cover European contracts. Linux Release and ASan/UBSan builds passed the native pricing and determinism test. On a two-CPU-quota AMD EPYC 7763 VM with GCC 14.2, one million antithetic paths took 25.479 ms with one worker and 12.065 ms with four. At 10,000 paths four workers took slightly longer. Hardware and engine differences preclude a cross-platform speedup claim.
 
 ### 15. Future research
 
-Execute native C++ and QuantLib checks on a compatible runner. Add observed chains and spread-aware calibration to test parameter stability. Extend valuation to American options and transform grids using the methods in [8–9], and evaluate SABR and constrained surface fits with [10–11]. Extend the portfolio backtest to observed multivariate returns and compare exceptions and tail loss under model changes.
+Add observed chains and spread-aware calibration to test parameter stability. Extend valuation to American options and transform grids using the methods in [8–9], and evaluate SABR and constrained surface fits with [10–11]. Extend the portfolio backtest to observed multivariate returns and compare exceptions and tail loss under model changes.
 
 ### 16. References
 

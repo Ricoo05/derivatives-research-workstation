@@ -1,4 +1,4 @@
-# Local validation
+# Validation checkpoints
 
 The Windows checkpoint used Python 3.13.2, NumPy 2.5.5, and Microsoft Edge 158.0.4370.61. The native C++20 library, CTest executable and Python extension built with MSVC 19.44. Windows Application Control blocked the test executable, the Python extension and QuantLib. The backend used its explicitly selected NumPy implementation for the measurements below.
 
@@ -19,7 +19,7 @@ At the 0.1.1 checkpoint, 46 Python tests passed and 21 QuantLib-dependent cases 
 | Heston fit | Recovered five parameters on a noiseless synthetic chain and passed the residual and parameter tolerances |
 | Portfolio and hedge | Offsetting trades cancelled exactly, empirical expected shortfall accounted for fractional tail mass, and the hedge ledger matched cash plus stock less liability |
 
-The C++ binding parity and independent live QuantLib comparisons remain open. The [QuantLib cached Heston fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404) provides the independent Heston target used on Windows.
+The Windows run used the [QuantLib cached Heston fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404) provides the independent Heston target used on Windows.
 
 ## Browser acceptance
 
@@ -27,4 +27,18 @@ The local Edge run verified the synthetic snapshot, creation of a European optio
 
 ## Benchmark checkpoint
 
-Five measured repetitions after one warm-up on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.074 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 78.293 ms median. The 78-quote Heston calibration measured an 86.363 ms median. These are local NumPy and SciPy measurements. Native scaling, memory profiling and sanitizer execution await a compatible environment. See the [raw samples](../benchmarks/results.json).
+Five measured repetitions after one warm-up on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.074 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 78.293 ms median. The 78-quote Heston calibration measured an 86.363 ms median. These are local NumPy and SciPy measurements. Memory profiling remains open. See the [raw samples](../benchmarks/results.json).
+
+## Linux native validation
+
+The runner verified source archive SHA-256 `838c85f68e29c47c7bba0d23e85b06ed4b7c828a877d58b73684575284668f4d` for commit `c13e339fee1a60137741c925edd76434e7f97130`. Debian 13.7 on an AMD EPYC 7763 used GCC 14.2, Python 3.12.14 and QuantLib 1.44. The VM had three CPUs in its affinity mask and a two-CPU quota. CTest and pytest ran serially with BLAS and OpenMP capped at one thread.
+
+Release CTest passed 1/1. The same test passed 1/1 under AddressSanitizer and UndefinedBehaviorSanitizer. With the compiled extension required, pytest passed 67/67 in 2.16 seconds and emitted one Starlette TestClient deprecation warning. Maximum absolute price discrepancies against QuantLib were USD 2.85e-14 or less for 18 Black prices and USD 8.73e-12 or less for 12 Heston prices. The Heston prices exercise the Python/SciPy implementation. [Test and numerical log excerpts](validation/linux-c13e339.txt)
+
+| Antithetic paths | One worker, median ms | Four workers, median ms | Absolute error, USD | Standard error, USD |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 0.228 | 0.240 | 0.253108 | 0.105742 |
+| 100,000 | 2.860 | 1.279 | 0.004124 | 0.033093 |
+| 1,000,000 | 25.479 | 12.065 | 0.012111 | 0.010412 |
+
+One and four workers returned identical estimates and standard errors for all three path counts with seed 42. At one million paths the four-worker run achieved a 2.11× speedup (25.479 / 12.065). Four workers took slightly longer at 10,000 paths. Each configuration had one warm-up and five timed runs. [Original benchmark samples](../benchmarks/linux-native-c13e339.json)

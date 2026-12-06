@@ -33,3 +33,7 @@ The mandatory core in section 53 takes priority. Secondary models, advanced inst
 - Added and executed ten notebooks using the portable engine and fresh kernels. The native comparison notebook measured its NumPy baseline and reports native timings as pending when the C++ module is unavailable.
 - Generated convergence plots and a rolling synthetic VaR backtest. The backtest recorded 21 exceptions across 750 forecasts at 97.5% confidence. All forecasts use only prior shocks.
 - Compiled and inspected the four-page report. The Markdown source, compiled PDF and figures are under `research/reports`.
+
+## Linux native checkpoint
+
+Validated commit `c13e339` with 67 passing Python tests, including live QuantLib, and one passing CTest in both Release and ASan/UBSan builds. The Linux evidence and timings are in [validation](validation.md#linux-native-validation). Next release tasks include the dependency and license review, publication hygiene, and GitHub CI. Broader model and portfolio coverage remains open.
