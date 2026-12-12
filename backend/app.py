@@ -43,6 +43,8 @@ def run(spec:Run):
         engine = "Heston QE-M paths · Black–Scholes quote Greeks"
     if spec.module == "hedging" and spec.settings.hedge_comparison is not None:
         engine = "Exact Merton paths · Paired hedge accounts"
+    if spec.module == "risk" and spec.settings.multiasset_risk is not None:
+        engine = "Correlated Gaussian shocks · Full portfolio revaluation"
     if spec.module == "risk" and spec.settings.risk_backtest is not None:
         engine = "Walk-forward full revaluation · EWMA"
     if spec.module == "scenario" and spec.settings.stress_matrix is not None:

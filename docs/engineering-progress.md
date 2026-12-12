@@ -160,3 +160,7 @@ Added historical and Gaussian full revaluation, delta-normal and delta–gamma V
 ## Combined market stress scenarios
 
 Scenario Analysis now saves and replays a matrix of relative spot, absolute implied-volatility and flat-rate shocks. It compares full revaluation with the Greek estimate and reconciles factor contributions and instrument effects to portfolio P&L. Edge verified the editable scenario matrix, five viewport sizes and experiment replay and export. The portable suite passed 273 tests with 21 live QuantLib skips. [Reconciliation](validation.md#combined-market-stress-matrix) · [Scenario matrix screenshot](screenshots/stress-matrix.png)
+
+## Multi-asset portfolio risk
+
+Portfolio Risk now supports correlated full revaluation on three synthetic USD underlyings with sample covariance, EWMA and diagonal shrinkage. The result reconciles component expected shortfall by underlying and position and measures leave-one-out incremental expected shortfall. Edge verified holdings and estimator changes, five viewport sizes, and save, replay and export. The portable suite passed 279 tests with 21 live QuantLib skips. [Validation](validation.md#correlated-multi-asset-portfolio-risk) · [Multi-asset portfolio screenshot](screenshots/risk-multiasset.png)

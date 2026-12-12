@@ -14,6 +14,7 @@ from finos_core.heston import surface,calibrate,heston_calls
 from finos_core.hedging import HedgeExecution,HedgeOption,hedge_greeks_comparison,hedge_model_comparison
 from finos_core.lsm import longstaff_schwartz
 from finos_core.lookback import continuous_lookback_price,lookback_mc
+from finos_core.portfolio import EquityRiskAsset,multiasset_portfolio_risk
 from finos_core.processes import paths
 from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
@@ -256,6 +257,24 @@ def execute(module,c):
         chain=data["chain"]
         initial=(c.calibration_initial or c).heston
         return calibrate(base["spot"],chain["strikes"],chain["tenors"],base["rate"],base["dividend"],chain["prices"],initial)
+    if module == "risk" and c.multiasset_risk is not None:
+        if c.risk_backtest is not None:
+            raise ValueError("Select one risk study")
+        config = c.multiasset_risk
+        assets = (EquityRiskAsset("SYN-A", 100., .012, .20),
+                  EquityRiskAsset("SYN-B", 88., .018, .31),
+                  EquityRiskAsset("SYN-C", 124., .006, .18))
+        physical = np.array([.22, .30, .17]) / np.sqrt(252)
+        correlation = np.array([[1., .55, .25], [.55, 1., .35], [.25, .35, 1.]])
+        tape = np.random.default_rng(438).multivariate_normal(
+            np.zeros(3), correlation*physical[:, None]*physical, size=504,
+        )
+        result = multiasset_portfolio_risk(
+            assets, c.rate, [p.model_dump() for p in config.positions], tape, days=c.days,
+            confidence=c.confidence, method=config.method, decay=config.decay,
+            shrinkage=config.shrinkage, seed=c.seed,
+        )
+        return dict(model="Multi-asset risk", snapshot="SYN-MULTI-01", **result)
     if module == "risk" and c.risk_backtest is not None:
         config = c.risk_backtest
         # Keep the return tape and its stress dates fixed across lookback and test windows.

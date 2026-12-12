@@ -24,6 +24,14 @@ const stressFields=[
  {key:'vol_points',label:'Volatility move (points)',min:-100,max:100},
  {key:'rate_bps',label:'Rate move (bp)',min:-1500,max:1500},
 ] as const;
+const assetNames=['SYN-A','SYN-B','SYN-C'];
+const multiassetRiskDefaults:NonNullable<Settings['multiasset_risk']>={
+ method:'sample',decay:.94,shrinkage:.1,positions:[
+   {asset:0,strike:100,years:1,call:true,quantity:10},
+   {asset:1,strike:88,years:.75,call:false,quantity:-6},
+   {asset:2,strike:124,years:1.5,call:false,quantity:3},
+ ],
+};
 const riskBacktestDefaults={window:126,observations:252,decay:.94};
 const riskBacktestFields=[
  {key:'window',label:'Prior return window',min:60,max:252,step:1},
@@ -63,6 +71,7 @@ const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const hedgeComparisonControls:NumericKey[]=[...common,'costs','confidence','seed'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
+const multiassetRiskControls:NumericKey[]=['rate','confidence','days','seed'];
 const stressMatrixControls:NumericKey[]=['spot','rate','dividend','vol'];
 const riskBacktestControls:NumericKey[]=['spot','rate','dividend','vol','physical_vol','confidence','seed'];
 const greekHedgeControls:NumericKey[]=[...common.filter(key=>key!=='vol'),...hp,'steps','confidence','seed'];
@@ -113,6 +122,7 @@ function App(){
  const barrier=page==='barrier'?settings?.barrier:null;
  const lookback=page==='lookback'?settings?.lookback:null;
  const stressMatrix=page==='scenario'?settings?.stress_matrix:null;
+ const multiassetRisk=page==='risk'?settings?.multiasset_risk:null;
  const riskBacktest=page==='risk'?settings?.risk_backtest:null;
  const greekHedge=page==='hedging'?settings?.greek_hedge:null;
  const hedgeComparison=page==='hedging'?settings?.hedge_comparison:null;
@@ -173,10 +183,47 @@ function App(){
      set('stress_matrix',[...stressMatrix,{name:'Scenario '+suffix,spot_pct:0,vol_points:0,rate_bps:0}]);
    }}>Add scenario</button>
  </fieldset>}
- {page==='risk'&&<label>Risk study<select value={riskBacktest?'backtest':'snapshot'}
-   onChange={e=>set('risk_backtest',e.target.value==='backtest'?riskBacktestDefaults:null)}>
+ {page==='risk'&&<label>Risk study<select value={multiassetRisk?'correlated':riskBacktest?'backtest':'snapshot'}
+   onChange={e=>{
+     const study=e.target.value;
+     setSettings(current=>current?{...current,multiasset_risk:study==='correlated'?multiassetRiskDefaults:null,
+       risk_backtest:study==='backtest'?riskBacktestDefaults:null}:current);
+   }}>
    <option value="snapshot">Snapshot</option><option value="backtest">Backtest</option>
+   <option value="correlated">Assets</option>
  </select></label>}
+ {multiassetRisk&&<fieldset><legend>Covariance settings</legend>
+   <label>Estimator<select value={multiassetRisk.method}
+     onChange={e=>set('multiasset_risk',{...multiassetRisk,method:e.target.value==='ewma'?'ewma':'sample'})}>
+     <option value="sample">Sample</option><option value="ewma">EWMA</option>
+   </select></label>
+   <label>Diagonal shrinkage<input required type="number" min="0" max="1" step="any"
+     value={Number.isFinite(multiassetRisk.shrinkage)?multiassetRisk.shrinkage:''}
+     onChange={e=>set('multiasset_risk',{...multiassetRisk,shrinkage:e.target.valueAsNumber})}/></label>
+   {multiassetRisk.method==='ewma'&&<label>EWMA decay<input required type="number" min=".8" max=".999" step="any"
+     value={Number.isFinite(multiassetRisk.decay)?multiassetRisk.decay:''}
+     onChange={e=>set('multiasset_risk',{...multiassetRisk,decay:e.target.valueAsNumber})}/></label>}
+ </fieldset>}
+ {multiassetRisk&&<fieldset><legend>Multi-asset options</legend>
+   {multiassetRisk.positions.map((position,i)=><div className="position" key={i}>
+     <label>Underlying<select aria-label={'Risk underlying '+(i+1)} value={position.asset}
+       onChange={e=>set('multiasset_risk',{...multiassetRisk,positions:multiassetRisk.positions.map((v,j)=>j===i?{...v,asset:+e.target.value}:v)})}>
+       {assetNames.map((name,n)=><option key={name} value={n}>{name}</option>)}
+     </select></label>
+     <label>Option<select value={position.call?'Call':'Put'}
+       onChange={e=>set('multiasset_risk',{...multiassetRisk,positions:multiassetRisk.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v)})}>
+       <option>Call</option><option>Put</option>
+     </select></label>
+     {(['strike','years','quantity'] as const).map(key=><label key={key}>{key}<input required type="number" step="any"
+       value={Number.isFinite(position[key])?position[key]:''}
+       onChange={e=>set('multiasset_risk',{...multiassetRisk,positions:multiassetRisk.positions.map((v,j)=>j===i?{...v,[key]:e.target.valueAsNumber}:v)})}/>
+     </label>)}
+     <button type="button" disabled={multiassetRisk.positions.length===1} onClick={()=>set('multiasset_risk',
+       {...multiassetRisk,positions:multiassetRisk.positions.filter((_,j)=>j!==i)})}>Remove option</button>
+   </div>)}
+   <button type="button" disabled={multiassetRisk.positions.length===30} onClick={()=>set('multiasset_risk',
+     {...multiassetRisk,positions:[...multiassetRisk.positions,{asset:0,strike:100,years:1,call:true,quantity:1}]})}>Add option</button>
+ </fieldset>}
  {riskBacktest&&<fieldset><legend>Walk-forward settings</legend>
    {riskBacktestFields.map(({key,label,min,max,step})=><label key={key}>{label}<input type="number" required
      min={min} max={max} step={step} value={Number.isFinite(riskBacktest[key])?riskBacktest[key]:''}
@@ -224,7 +271,7 @@ function App(){
      onChange={e=>set('sabr_calibration',{...sabr,[key]:e.target.valueAsNumber})}/></label>)}
    <small>Initial ATM scale is α divided by F raised to 1 − β.</small>
  </fieldset>}
- {(page==='workbench'?workbenchFields:americanPricing?common:stressMatrix?stressMatrixControls:riskBacktest?riskBacktestControls:greekHedge?greekHedgeControls:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
+ {(page==='workbench'?workbenchFields:americanPricing?common:stressMatrix?stressMatrixControls:multiassetRisk?multiassetRiskControls:riskBacktest?riskBacktestControls:greekHedge?greekHedgeControls:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    const label=(mertonWorkbench||hedgeComparison)&&k==='vol'?'Diffusion volatility':fields[k];
@@ -322,8 +369,8 @@ function App(){
  aria-label={fields[k]} type="number" required step="any" value={Number.isFinite(settings[k])?settings[k]:''}
  onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
  </details>}
- {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
- <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':stressMatrix?'Run scenario matrix':riskBacktest?'Run VaR backtest':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
+ {((page==='risk'&&!multiassetRisk)||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
+ <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':stressMatrix?'Run scenario matrix':multiassetRisk?'Run multi-asset risk':riskBacktest?'Run VaR backtest':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>

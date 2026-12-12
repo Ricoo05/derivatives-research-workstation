@@ -1,6 +1,6 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type RiskBacktestResult,type BacktestMethod,type StressMatrix,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type RiskBacktestResult,type BacktestMethod,type MultiAssetRiskResult,type StressMatrix,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -45,6 +45,7 @@ export function Views({bundle}:{bundle:Result}){
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
  if(mod==='scenario'&&'model' in d&&d.model==='Stress matrix')return <StressMatrixView report={d}/>;
+ if(mod==='risk'&&'model' in d&&d.model==='Multi-asset risk')return <MultiAssetRiskView report={d}/>;
  if(mod==='risk'&&'model' in d&&d.model==='VaR backtest')return <RiskBacktestView study={d}/>;
  if(mod==='hedging'&&'model' in d&&d.model==='Greek hedge comparison')
    return <GreekHedgeView key={bundle.seconds} study={d} rate={bundle.spec.settings.rate}/>;
@@ -116,6 +117,37 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
      ]:[]),
    ]}/>
  </Panel>
+}
+function MultiAssetRiskView({report}:{report:MultiAssetRiskResult}){
+ const assets=report.assets.map(asset=>asset.name);
+ return <>
+   <Panel title="Multi-asset portfolio risk" tag={num(100*report.confidence,1)+'% · '+report.days+(report.days===1?' business day':' business days')} wide>
+     <Table headers={['Measure','USD']} rows={[
+       ['Portfolio NPV',report.value],['Full-revaluation VaR',report.var],['Expected shortfall',report.es],
+       ['Delta-normal VaR',report.delta_normal_var],
+     ]}/>
+   </Panel>
+   <Panel title="Portfolio loss distribution" tag={num(report.losses.length,0)+' common scenarios'}>
+     <Chart data={[hist(report.losses,'Full revaluation')]} x="Loss · USD" y="Scenarios"/>
+   </Panel>
+   <Panel title="Estimated correlation" tag={num(report.observations,0)+' daily observations · rank '+report.rank}>
+     <Table headers={['Underlying',...assets]}
+       rows={report.correlation.map((row,i)=>[assets[i],...row.map(value=>value??'Unavailable')])}/>
+     <Chart data={[{type:'heatmap',x:assets,y:assets,z:report.correlation,zmin:-1,zmax:1,
+       colorscale:[[0,'#677bb5'],[.5,'#202831'],[1,'#77b39a']],showscale:false}]}
+       x="Underlying" y="Underlying" height={180}/>
+   </Panel>
+   <Panel title="Expected-shortfall contributions" tag="USD" wide>
+     <Table headers={['Underlying','NPV','Gross NPV share (%)','Dollar delta','Component ES','Incremental ES']}
+       rows={report.assets.map(a=>[a.name,a.value,a.gross_npv_share===null?'—':100*a.gross_npv_share,
+         a.delta_dollars,a.component_es,a.incremental_es])}/>
+     <p>Component ES allocates the portfolio tail. Incremental ES measures how much portfolio ES changes if the underlying’s options are removed.</p>
+   </Panel>
+   <Panel title="Position risk contributions" tag="USD" wide>
+     <Table headers={['Underlying','Option','Strike','Tenor','Quantity','NPV','Component ES','Incremental ES']}
+       rows={report.rows.map(r=>[assets[r.asset],r.call?'Call':'Put',r.strike,r.years,r.quantity,r.value,r.component_es,r.incremental_es])}/>
+   </Panel>
+ </>
 }
 function StressMatrixView({report}:{report:StressMatrix}){
  const [selected,setSelected]=useState(0);

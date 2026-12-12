@@ -99,7 +99,17 @@ class StressCase(StrictModel):
     vol_points: float = Field(0., ge=-100, le=100)
     rate_bps: float = Field(0., ge=-1500, le=1500)
 
+class MultiAssetPosition(Position):
+    asset: int = Field(ge=0, le=2)
+
+class MultiAssetRiskSettings(StrictModel):
+    method: Literal["sample", "ewma"] = "sample"
+    decay: float = Field(.94, ge=.8, le=.999)
+    shrinkage: float = Field(.1, ge=0, le=1)
+    positions: list[MultiAssetPosition] = Field(min_length=1, max_length=30)
+
 class Settings(HestonParameters):
+    multiasset_risk: MultiAssetRiskSettings | None = None
     stress_matrix: Annotated[list[StressCase], Field(min_length=1, max_length=8)] | None = None
     risk_backtest: RiskBacktestSettings | None = None
     greek_hedge: GreekHedgeSettings | None = None

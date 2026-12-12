@@ -526,3 +526,26 @@ def test_multifactor_stress_matrix_and_replay(monkeypatch, tmp_path):
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
     cases[0]["vol_points"] = -21
     assert client.post("/api/run", json=spec).status_code == 422
+
+
+
+def test_multiasset_risk_experiment_replays(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    config = {"method": "ewma", "shrinkage": .2, "positions": [
+        {"asset": 0, "strike": 100, "years": 1, "quantity": 10},
+        {"asset": 2, "strike": 125, "years": .5, "call": False, "quantity": -3},
+    ]}
+    spec = {"module": "risk", "settings": {"days": 5, "multiasset_risk": config}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["snapshot"] == "SYN-MULTI-01" and result["rank"] == 3 and result["days"] == 5
+    assert len(result["losses"]) == 8192 and result["es"] >= result["var"]
+    assert sum(row["component_es"] for row in result["assets"]) == pytest.approx(result["es"])
+    assert result["assets"][1]["gross_npv_share"] == 0
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert restored["spec"]["settings"]["multiasset_risk"]["method"] == "ewma"
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result

@@ -164,7 +164,7 @@ The two stock hedges use the same opening option premium, transaction-cost rate 
 
 ## Backtest one-day portfolio VaR
 
-In Portfolio Risk, select Backtest to compare historical simulation, delta-normal, delta–gamma and Monte Carlo. The lab uses a seeded synthetic return tape. The Python API `finos_core.backtesting.portfolio_backtest` accepts a chronological log-return series for the same walk-forward checks. [Loss conventions and validation](docs/validation.md#walk-forward-portfolio-var-backtesting)
+In Portfolio Risk, select Backtest to compare historical simulation, delta-normal, delta–gamma and Monte Carlo. The lab uses a seeded synthetic return tape. The Python API `finos_core.backtesting.portfolio_backtest` accepts a chronological log-return series for the same walk-forward checks. The Assets study in Portfolio Risk compares full-revaluation risk across three correlated synthetic underlyings and attributes expected shortfall by underlying and position. [Loss conventions and validation](docs/validation.md#walk-forward-portfolio-var-backtesting)
 
 ## Compare combined market stresses
 

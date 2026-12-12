@@ -502,6 +502,39 @@ def accept(page, url, screenshots):
     with page.expect_download() as download_backtest:
         page.get_by_role("button", name="Export result").click()
     assert json.loads(download_backtest.value.path().read_text(encoding="utf8"))["result"] == backtest
+    page.get_by_role("combobox", name="Risk study").select_option("correlated")
+    page.get_by_role("combobox", name="Estimator").select_option("ewma")
+    page.get_by_label("Diagonal shrinkage").fill(".25")
+    page.get_by_role("button", name="Add option").click()
+    page.get_by_role("combobox", name="Risk underlying 4").select_option("1")
+    with page.expect_response("**/api/run") as multiasset_run:
+        page.get_by_role("button", name="Run multi-asset risk").click()
+    assert multiasset_run.value.ok, multiasset_run.value.json()
+    multiasset = multiasset_run.value.json()["result"]
+    assert len(multiasset["rows"]) == 4 and multiasset["rows"][-1]["asset"] == 1
+    assert len(multiasset["assets"]) == 3 and multiasset["rank"] == 3
+    assert abs(sum(row["component_es"] for row in multiasset["assets"])-multiasset["es"]) < 1e-9
+    expect(page.get_by_role("heading", name="Multi-asset portfolio risk")).to_be_visible()
+    expect(page.get_by_role("heading", name="Expected-shortfall contributions")).to_be_visible()
+    expect(page.locator(".metadata")).to_contain_text("SYN-MULTI-01")
+    capture(page, screenshots / "risk-multiasset.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_multiasset:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_multiasset.value.status == 201
+    multiasset_id = saved_multiasset.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_multiasset:
+        page.locator(".entry").filter(has_text=multiasset_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_multiasset.value.json()["result"] == multiasset
+    expect(page.get_by_label("Diagonal shrinkage")).to_have_value("0.25")
+    with page.expect_download() as download_multiasset:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download_multiasset.value.path().read_text(encoding="utf8"))["result"] == multiasset
     page.get_by_role("combobox", name="Risk study").select_option("snapshot")
     stress = navigation("Scenario analysis", "scenario", "Hypothetical stress revaluation")["result"]
     assert abs(sum(stress["impact"])-stress["scenario_pnl"]) < 1e-9

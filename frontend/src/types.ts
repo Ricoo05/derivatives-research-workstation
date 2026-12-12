@@ -110,7 +110,19 @@ export interface StressMatrix {
  base:(Position&{value:number})[];
  scenarios:(StressImpact&{name:string;spot:number;volatility:number;rate:number;instruments:StressImpact[]})[];
 }
-export interface Settings {stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface MultiAssetPosition extends Position {asset:number}
+export interface MultiAssetRiskSettings {
+ method:'sample'|'ewma';decay:number;shrinkage:number;positions:MultiAssetPosition[];
+}
+interface ComponentRisk {value:number;component_es:number;incremental_es:number}
+export interface MultiAssetRiskResult {
+ model:'Multi-asset risk';snapshot:string;value:number;var:number;es:number;delta_normal_var:number;
+ confidence:number;days:number;rank:number;observations:number;losses:number[];
+ covariance:number[][];correlation:(number|null)[][];
+ rows:(MultiAssetPosition&ComponentRisk&{delta:number;vega:number})[];
+ assets:(ComponentRisk&{name:string;gross_npv_share:number|null;delta_dollars:number})[];
+}
+export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -152,7 +164,7 @@ export interface GreekHedgeStudy {
    cash:number[];pnl:number[];delta:number[];gamma:number[];vega:number[];cumulative_cost:number[]}[];
 }
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|MultiAssetRiskResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 export async function api<T>(route:string,data?:unknown):Promise<T>{
  const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
