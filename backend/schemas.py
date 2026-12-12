@@ -88,7 +88,13 @@ class GreekHedgeSettings(StrictModel):
     option_limit: float = Field(20., gt=0, le=200)
     paths: int = Field(4096, ge=128, le=4096)
 
+class RiskBacktestSettings(StrictModel):
+    window: int = Field(126, ge=60, le=252)
+    observations: int = Field(252, ge=60, le=504)
+    decay: float = Field(.94, ge=.8, le=.999)
+
 class Settings(HestonParameters):
+    risk_backtest: RiskBacktestSettings | None = None
     greek_hedge: GreekHedgeSettings | None = None
     hedge_comparison: HedgeComparisonSettings | None = None
     ssvi_quotes: Literal["reference", "distorted"] | None = None

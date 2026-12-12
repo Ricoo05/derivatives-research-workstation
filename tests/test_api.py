@@ -476,3 +476,28 @@ def test_greek_hedges_save_and_replay(monkeypatch, tmp_path):
     config["far_extension"] = .35
     rejected = client.post("/api/run", json=spec)
     assert rejected.status_code == 422 and "distinctly ordered" in rejected.json()["detail"]
+
+
+
+def test_risk_backtest_reuses_fixed_tape_and_replays(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "risk", "settings": {"risk_backtest": {"window": 60, "observations": 60}}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["snapshot"] == "SYN-EQ-BT-01" and result["day_indices"] == list(range(696, 756))
+    assert len(result["methods"]) == 4 and result["stress_start"] == 708
+    for forecast in result["methods"].values():
+        hits = [i for i, (actual, predicted) in enumerate(zip(result["losses"], forecast["var"], strict=True))
+                if actual > predicted]
+        assert hits == forecast["coverage"]["exception_indices"]
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+    spec["settings"]["risk_backtest"]["observations"] = 100
+    expanded = client.post("/api/run", json=spec).json()["result"]
+    assert expanded["day_indices"][-60:] == result["day_indices"]
+    assert expanded["losses"][-60:] == pytest.approx(result["losses"], abs=1e-11)

@@ -4,6 +4,7 @@ from functools import lru_cache
 import numpy as np
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
+from finos_core.backtesting import portfolio_backtest
 from finos_core.basket import arithmetic_basket_mc
 from finos_core.barrier import barrier_mc,continuous_barrier_price
 from finos_core.multiasset import CorrelatedGBM
@@ -254,6 +255,22 @@ def execute(module,c):
         chain=data["chain"]
         initial=(c.calibration_initial or c).heston
         return calibrate(base["spot"],chain["strikes"],chain["tenors"],base["rate"],base["dividend"],chain["prices"],initial)
+    if module == "risk" and c.risk_backtest is not None:
+        config = c.risk_backtest
+        # Keep the return tape and its stress dates fixed across lookback and test windows.
+        returns = np.random.default_rng(1806).standard_normal(756) * (c.physical_vol / np.sqrt(252))
+        stress = slice(708, 726)
+        returns[stress] *= 2.5
+        offset = returns.size - config.window - config.observations
+        opening_spot = c.spot * float(np.exp(returns[:offset].sum()))
+        result = portfolio_backtest(
+            opening_spot, c.rate, c.dividend, c.vol, [p.model_dump() for p in c.positions],
+            returns[offset:], window=config.window, confidence=c.confidence,
+            decay=config.decay, seed=c.seed,
+        )
+        result["day_indices"] = [day + offset for day in result["day_indices"]]
+        return dict(model="VaR backtest", snapshot="SYN-EQ-BT-01", stress_start=stress.start,
+                    stress_end=stress.stop, **result)
     if module in ("risk","scenario"):
         rng=np.random.default_rng(c.seed)
         # Physical log-return scenarios: zero mean log return, constant annual physical volatility.

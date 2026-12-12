@@ -469,6 +469,40 @@ def accept(page, url, screenshots):
     assert len(result["rows"]) == 3 and result["es"] >= result["var"]
     expect(page.get_by_text("Expected shortfall", exact=True)).to_be_visible()
     capture(page, screenshots / "portfolio.png")
+
+    page.get_by_role("combobox", name="Risk study").select_option("backtest")
+    page.get_by_label("Prior return window").fill("84")
+    page.get_by_label("Out-of-sample days").fill("126")
+    with page.expect_response("**/api/run") as backtest_run:
+        page.get_by_role("button", name="Run VaR backtest").click()
+    assert backtest_run.value.ok, backtest_run.value.json()
+    backtest = backtest_run.value.json()["result"]
+    assert len(backtest["losses"]) == 126 and len(backtest["methods"]) == 4
+    expect(page.get_by_role("heading", name="Out-of-sample VaR backtest")).to_be_visible()
+    expect(page.get_by_role("row", name="Kupiec p-value", exact=False)).to_be_visible()
+    expect(page.locator(".metadata")).to_contain_text("SYN-EQ-BT-01")
+    page.get_by_role("combobox", name="Forecast method").select_option("historical")
+    count = backtest["methods"]["historical"]["coverage"]["exceptions"]
+    expect(page.get_by_role("row", name="VaR exceptions", exact=False)).to_contain_text(str(count))
+    capture(page, screenshots / "risk-backtest.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_backtest:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_backtest.value.status == 201
+    backtest_id = saved_backtest.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_backtest:
+        page.locator(".entry").filter(has_text=backtest_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_backtest.value.json()["result"] == backtest
+    expect(page.get_by_label("Out-of-sample days")).to_have_value("126")
+    with page.expect_download() as download_backtest:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download_backtest.value.path().read_text(encoding="utf8"))["result"] == backtest
+    page.get_by_role("combobox", name="Risk study").select_option("snapshot")
     stress = navigation("Scenario analysis", "scenario", "Hypothetical stress revaluation")["result"]
     assert abs(sum(stress["impact"])-stress["scenario_pnl"]) < 1e-9
     capture(page, screenshots / "scenario.png")

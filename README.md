@@ -162,6 +162,10 @@ for run in study["runs"]:
 
 The two stock hedges use the same opening option premium, transaction-cost rate and simulated paths. An unhedged position provides a baseline. In the Hedging Lab, select Paired delta to compare rebalancing frequencies and replay the accounts together. Select Options to compare delta, delta–gamma, delta–vega and the combined hedge with separate half-spreads and slippage. [Paired P&L, financing and numerical validation](docs/validation.md#paired-delta-hedging-under-jump-diffusion)
 
+## Backtest one-day portfolio VaR
+
+In Portfolio Risk, select Backtest to compare historical simulation, delta-normal, delta–gamma and Monte Carlo. The lab uses a seeded synthetic return tape. The Python API `finos_core.backtesting.portfolio_backtest` accepts a chronological log-return series for the same walk-forward checks. [Loss conventions and validation](docs/validation.md#walk-forward-portfolio-var-backtesting)
+
 ## Verification
 
 ```text
