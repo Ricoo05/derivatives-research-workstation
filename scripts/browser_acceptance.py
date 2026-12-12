@@ -529,6 +529,44 @@ def accept(page, url, screenshots):
     with page.expect_download() as download_comparison:
         page.get_by_role("button", name="Export result").click()
     assert json.loads(download_comparison.value.path().read_text(encoding="utf8"))["result"] == paired
+    page.get_by_role("combobox", name="Hedging study").select_option("greeks")
+    page.get_by_label("Study paths").fill("1024")
+    page.get_by_label("Time steps").fill("48")
+    page.get_by_label("Option half-spread (bp)").fill("12")
+    with page.expect_response("**/api/run") as greek_response:
+        page.get_by_role("button", name="Compare option hedges").click()
+    assert greek_response.value.ok, greek_response.value.json()
+    greeks = greek_response.value.json()["result"]
+    assert len(greeks["trace"]) == 49 and len(greeks["strategies"]) == 4
+    expect(page.get_by_role("heading", name="Option hedge comparison")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Mean half-spread", exact=False)).to_be_visible()
+    greek_slider = page.get_by_role("slider", name="Replay step")
+    greek_slider.press("End")
+    expect(page.get_by_label("Replay progress")).to_contain_text("48 / 48")
+    assert greeks["trace"][-1]["positions"] == [[0, 0, 0]] * 4
+    greek_slider.press("Home")
+    expect(page.get_by_label("Replay progress")).to_contain_text("0 / 48")
+    for _ in range(8):
+        greek_slider.press("ArrowRight")
+    expect(page.get_by_label("Replay progress")).to_contain_text("8 / 48")
+    capture(page, screenshots / "hedging-options.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_greek:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_greek.value.status == 201
+    greek_id = saved_greek.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_greek:
+        page.locator(".entry").filter(has_text=greek_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_greek.value.json()["result"] == greeks
+    expect(page.get_by_label("Option half-spread (bp)")).to_have_value("12")
+    with page.expect_download() as download_greek:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download_greek.value.path().read_text(encoding="utf8"))["result"] == greeks
     page.get_by_role("button", name="Hide inspector").click()
     page.get_by_role("button", name="Save layout").click()
     page.reload()

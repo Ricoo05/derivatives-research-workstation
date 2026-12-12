@@ -10,7 +10,7 @@ from finos_core.multiasset import CorrelatedGBM
 from finos_core.fft import bsm_fft,heston_fft,merton_fft
 from finos_core.merton import merton_series
 from finos_core.heston import surface,calibrate,heston_calls
-from finos_core.hedging import hedge_model_comparison
+from finos_core.hedging import HedgeExecution,HedgeOption,hedge_greeks_comparison,hedge_model_comparison
 from finos_core.lsm import longstaff_schwartz
 from finos_core.lookback import continuous_lookback_price,lookback_mc
 from finos_core.processes import paths
@@ -261,6 +261,21 @@ def execute(module,c):
         return risk(c.spot,c.rate,c.dividend,c.vol,[p.model_dump() for p in c.positions],shocks,
                     c.days,c.confidence,c.shock,c.vol_shock)
     if module=="hedging":
+        if c.greek_hedge is not None:
+            if c.hedge_comparison is not None:
+                raise ValueError("Select one hedging study")
+            config = c.greek_hedge
+            liability = HedgeOption(c.strike, c.years, c.call)
+            near = HedgeOption(c.strike*config.near_strike_ratio, c.years+config.near_extension)
+            far = HedgeOption(c.strike*config.far_strike_ratio, c.years+config.far_extension)
+            execution = HedgeExecution(config.stock_half_spread_bps, config.option_half_spread_bps,
+                                       config.slippage_bps)
+            study = hedge_greeks_comparison(
+                c.spot, liability, near, far, c.rate, c.dividend, c.heston,
+                execution=execution, steps=c.steps, count=config.paths, seed=c.seed,
+                confidence=c.confidence, option_limit=config.option_limit,
+            )
+            return dict(model="Greek hedge comparison", hedge_options=[asdict(near), asdict(far)], **study)
         config = c.hedge_comparison
         if config is not None:
             base = config.base_intervals

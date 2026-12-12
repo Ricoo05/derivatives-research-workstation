@@ -85,7 +85,11 @@ export interface SSVIResult {
  success:boolean;message:string;evaluations:number;rank:number;condition:number|null;
 }
 export interface HedgeComparisonSettings {base_intervals:number;paths:number}
-export interface Settings {hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface GreekHedgeSettings {
+ near_strike_ratio:number;far_strike_ratio:number;near_extension:number;far_extension:number;
+ stock_half_spread_bps:number;option_half_spread_bps:number;slippage_bps:number;option_limit:number;paths:number;
+}
+export interface Settings {greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -115,8 +119,19 @@ export interface HedgeComparison {
  model:'Merton hedge comparison';premium:number;proxy_vol:number;paths:number;confidence:number;
  unhedged:HedgeMetrics;runs:HedgeComparisonRun[];
 }
+export type GreekHedgeStrategy='delta'|'delta_gamma'|'delta_vega'|'delta_gamma_vega';
+export interface GreekHedgeStudy {
+ model:'Greek hedge comparison';premium:number;paths:number;steps:number;confidence:number;
+ hedge_options:{strike:number;years:number;call:boolean}[];
+ strategies:Record<GreekHedgeStrategy,HedgeMetrics&{
+   mean_spread:number;mean_slippage:number;limited_rebalances:number;paired_squared_error_vs_delta:PairedGap
+ }>;
+ unhedged:HedgeMetrics;
+ trace:{time:number;spot:number;volatility:number;liability:number;option_marks:number[];positions:number[][];
+   cash:number[];pnl:number[];delta:number[];gamma:number[];vega:number[];cumulative_cost:number[]}[];
+}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|Hedge|HedgeComparison|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 export async function api<T>(route:string,data?:unknown):Promise<T>{
  const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});

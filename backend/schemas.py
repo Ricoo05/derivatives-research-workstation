@@ -77,7 +77,19 @@ class HedgeComparisonSettings(StrictModel):
     base_intervals: int = Field(12, ge=1, le=12)
     paths: int = Field(8192, ge=128, le=16384)
 
+class GreekHedgeSettings(StrictModel):
+    near_strike_ratio: float = Field(.99, ge=.5, le=1.5)
+    far_strike_ratio: float = Field(1.03, ge=.5, le=1.5)
+    near_extension: float = Field(.35, ge=.05, le=2.)
+    far_extension: float = Field(1., ge=.1, le=5.)
+    stock_half_spread_bps: float = Field(1., ge=0, le=100)
+    option_half_spread_bps: float = Field(15., ge=0, le=500)
+    slippage_bps: float = Field(2., ge=0, le=100)
+    option_limit: float = Field(20., gt=0, le=200)
+    paths: int = Field(4096, ge=128, le=4096)
+
 class Settings(HestonParameters):
+    greek_hedge: GreekHedgeSettings | None = None
     hedge_comparison: HedgeComparisonSettings | None = None
     ssvi_quotes: Literal["reference", "distorted"] | None = None
     sabr_calibration: SABRCalibrationSettings | None = None

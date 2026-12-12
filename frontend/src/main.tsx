@@ -14,6 +14,21 @@ type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
 const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','▤','▥','§'];
+const greekHedgeDefaults={
+ near_strike_ratio:.99,far_strike_ratio:1.03,near_extension:.35,far_extension:1,
+ stock_half_spread_bps:1,option_half_spread_bps:15,slippage_bps:2,option_limit:20,paths:4096,
+};
+const greekHedgeFields=[
+ {key:'near_strike_ratio',label:'Near strike / liability strike',min:.5,max:1.5},
+ {key:'far_strike_ratio',label:'Far strike / liability strike',min:.5,max:1.5},
+ {key:'near_extension',label:'Near expiry extension (years)',min:.05,max:2},
+ {key:'far_extension',label:'Far expiry extension (years)',min:.1,max:5},
+ {key:'stock_half_spread_bps',label:'Stock half-spread (bp)',min:0,max:100},
+ {key:'option_half_spread_bps',label:'Option half-spread (bp)',min:0,max:500},
+ {key:'slippage_bps',label:'Slippage (bp)',min:0,max:100},
+ {key:'option_limit',label:'Option units cap',min:.01,max:200},
+ {key:'paths',label:'Study paths',min:128,max:4096},
+] as const;
 const hedgeComparisonDefaults={base_intervals:12,paths:8192};
 const hedgeComparisonFields=[
  {key:'base_intervals',label:'Base rebalancing intervals',min:1,max:12},
@@ -32,6 +47,7 @@ const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const hedgeComparisonControls:NumericKey[]=[...common,'costs','confidence','seed'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
+const greekHedgeControls:NumericKey[]=[...common.filter(key=>key!=='vol'),...hp,'steps','confidence','seed'];
 const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed'],barrier:[...common,'paths','seed'],lookback:[...common,'paths','seed']};
 const americanMonteCarloDefaults:AmericanMonteCarlo={steps:50,training_paths:32768,valuation_paths:65536};
 const americanMonteCarloFields=[
@@ -78,6 +94,7 @@ function App(){
  const asian=page==='asian'?settings?.asian:null;
  const barrier=page==='barrier'?settings?.barrier:null;
  const lookback=page==='lookback'?settings?.lookback:null;
+ const greekHedge=page==='hedging'?settings?.greek_hedge:null;
  const hedgeComparison=page==='hedging'?settings?.hedge_comparison:null;
  const ssvi=page==='surface'?settings?.ssvi_quotes:null;
  const sabr=page==='calibration'?settings?.sabr_calibration:null;
@@ -116,10 +133,22 @@ function App(){
      return {...current,call,lookback:{...current.lookback,prior_extremum:null}};
    });
  }}><option>Call</option><option>Put</option></select></label>}
- {page==='hedging'&&<label>Hedging study<select value={hedgeComparison?'comparison':'standard'}
-   onChange={e=>set('hedge_comparison',e.target.value==='comparison'?hedgeComparisonDefaults:null)}>
+ {page==='hedging'&&<label>Hedging study<select value={greekHedge?'greeks':hedgeComparison?'comparison':'standard'}
+   onChange={e=>{
+     const study=e.target.value;
+     setSettings(current=>current?{...current,
+       greek_hedge:study==='greeks'?greekHedgeDefaults:null,
+       hedge_comparison:study==='comparison'?hedgeComparisonDefaults:null,
+     }:current);
+   }}>
    <option value="standard">GBM delta</option><option value="comparison">Paired delta</option>
+   <option value="greeks">Options</option>
  </select></label>}
+ {greekHedge&&<fieldset><legend>Option hedge execution</legend>
+   {greekHedgeFields.map(({key,label,min,max})=><label key={key}>{label}<input type="number" required
+     min={min} max={max} step={key==='paths'?'1':'any'} value={Number.isFinite(greekHedge[key])?greekHedge[key]:''}
+     onChange={e=>set('greek_hedge',{...greekHedge,[key]:e.target.valueAsNumber})}/></label>)}
+ </fieldset>}
  {hedgeComparison&&<fieldset><legend>Paired study</legend>
    {hedgeComparisonFields.map(({key,label,min,max})=><label key={key}>{label}<input type="number"
      required min={min} max={max} step="1" value={Number.isFinite(hedgeComparison[key])?hedgeComparison[key]:''}
@@ -146,7 +175,7 @@ function App(){
      onChange={e=>set('sabr_calibration',{...sabr,[key]:e.target.valueAsNumber})}/></label>)}
    <small>Initial ATM scale is α divided by F raised to 1 − β.</small>
  </fieldset>}
- {(page==='workbench'?workbenchFields:americanPricing?common:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
+ {(page==='workbench'?workbenchFields:americanPricing?common:greekHedge?greekHedgeControls:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    const label=(mertonWorkbench||hedgeComparison)&&k==='vol'?'Diffusion volatility':fields[k];
@@ -245,7 +274,7 @@ function App(){
  onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
  </details>}
  {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
- <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
+ <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>

@@ -1,9 +1,11 @@
-"""Paired, self-financing stock hedge experiments on Merton jump-diffusion paths."""
+"""Paired self-financing stock and option hedge experiments."""
 
-from math import exp, sqrt
+from dataclasses import dataclass
+from math import exp, pi, sqrt
 from operator import index
 
 import numpy as np
+from scipy.special import ndtr
 
 from .analytics import implied_vol
 from .merton import MertonJumps, merton_delta, merton_series
@@ -114,3 +116,170 @@ def hedge_model_comparison(s, k, t, r, q, v, jumps, *, frequencies=(12, 48, 192)
     unhedged = _metrics(premium*exp(r*t)-payoff, full_costs, full_costs, confidence)
     return dict(premium=premium, proxy_vol=proxy_vol, paths=count, confidence=confidence,
                 unhedged=unhedged, runs=runs)
+
+
+@dataclass(frozen=True)
+class HedgeOption:
+    strike: float
+    years: float
+    call: bool = True
+
+    def __post_init__(self):
+        if not np.isfinite([self.strike, self.years]).all() or min(self.strike, self.years) <= 0:
+            raise ValueError("Hedge option strike and maturity must be positive and finite")
+
+
+@dataclass(frozen=True)
+class HedgeExecution:
+    stock_half_spread_bps: float = 0.
+    option_half_spread_bps: float = 0.
+    slippage_bps: float = 0.
+
+    def __post_init__(self):
+        values = (self.stock_half_spread_bps, self.option_half_spread_bps, self.slippage_bps)
+        if not np.all(np.isfinite(values)) or min(values) < 0:
+            raise ValueError("Half-spreads and slippage must be finite and nonnegative")
+
+
+def _option_quote(spot, vol, strike, remaining, rate, dividend, call):
+    sign = 1 if call else -1
+    if remaining == 0:
+        zero = np.zeros_like(spot)
+        return np.maximum(sign*(spot-strike), 0), zero, zero, zero
+    sqrtt = sqrt(remaining)
+    scale = vol*sqrtt
+    log_moneyness = np.log(spot) - np.log(strike) + (rate-dividend)*remaining
+    d1 = log_moneyness/scale + scale/2
+    d2 = d1 - scale
+    dividend_discount = exp(-dividend*remaining)
+    prepaid = spot*dividend_discount
+    strike_pv = strike*exp(-rate*remaining)
+    intrinsic = np.maximum(sign*(prepaid-strike_pv), 0)
+    value = np.clip(sign*(prepaid*ndtr(sign*d1)-strike_pv*ndtr(sign*d2)),
+                    intrinsic, prepaid if call else strike_pv)
+    discounted_density = dividend_discount * np.exp(-.5*d1**2)/sqrt(2*pi)
+    return (value, sign*dividend_discount*ndtr(sign*d1),
+            discounted_density/(spot*scale), spot*discounted_density*sqrtt)
+
+
+def _limited_ratio(required, sensitivity, floor, limit):
+    available = sensitivity > floor
+    max_exposure = limit*sensitivity
+    numerator = np.clip(required, -max_exposure, max_exposure)
+    units = np.divide(numerator, sensitivity, out=np.zeros_like(required), where=available)
+    limited = (np.abs(required) > max_exposure) | (~available & (np.abs(required) > floor))
+    return units, limited
+
+
+def _quote_targets(sensitivities, spot, option_limit, maturities):
+    # Assets are stock, short-maturity hedge option, long-maturity hedge option.
+    # Strategy order matches the returned statistics and synchronized ledger.
+    delta, gamma, vega = sensitivities
+    target = np.zeros((4, 3, spot.size))
+    target[1, 1], gamma_limited = _limited_ratio(gamma[0], gamma[1], 1e-12/spot, option_limit)
+    target[2, 1], vega_limited = _limited_ratio(vega[0], vega[1], 1e-12*spot, option_limit)
+    # Vega = S^2 * vol * remaining * gamma. Solve in gamma units.
+    liability_time, near_time, far_time = maturities
+    near_fraction = (far_time-liability_time)/(far_time-near_time)
+    target[3, 1], near_limited = _limited_ratio(
+        gamma[0]*near_fraction, gamma[1], 1e-12/spot, option_limit,
+    )
+    target[3, 2], far_limited = _limited_ratio(
+        gamma[0]*(1-near_fraction), gamma[2], 1e-12/spot, option_limit,
+    )
+    target[:, 0] = delta[0] - target[:, 1]*delta[1] - target[:, 2]*delta[2]
+    return target, (0, gamma_limited.sum().item(), vega_limited.sum().item(),
+                    (near_limited | far_limited).sum().item())
+
+
+def hedge_greeks_comparison(s, liability, near, far, r, q, heston, *, execution=HedgeExecution(),
+                            steps=48, count=8192, seed=42, confidence=.975, option_limit=20.):
+    """Replay delta, delta–gamma, delta–vega and combined hedges on shared Heston paths.
+
+    Synthetic option quotes use Black–Scholes with the same observed volatility
+    for all strikes and expiries at each time. This isolates the response to a
+    moving quote volatility. Both hedging options outlive the short liability
+    and have distinct maturities. All holdings are liquidated when it settles.
+    """
+    try:
+        steps, count = index(steps), index(count)
+    except TypeError as exc:
+        raise ValueError("Step and path counts must be integers") from exc
+    if steps < 1 or count < 2 or (steps+1)*count > 4_000_000:
+        raise ValueError("Require positive steps, at least two paths and at most four million path nodes")
+    if not (0 < liability.years < near.years < far.years):
+        raise ValueError("The liability must expire before both distinctly ordered hedge options")
+    if (not np.isfinite([s, r, q, confidence, option_limit]).all() or min(s, option_limit) <= 0
+            or not 0 < confidence < 1):
+        raise ValueError("Invalid hedge inputs or option limit")
+    maturities = np.array([liability.years, near.years, far.years])
+    spot, variance = paths(s, liability.years, r, q, 0., steps, count, seed, "Heston", heston, scheme="qe_m")
+    times = np.linspace(0., liability.years, steps+1)
+    quoted_vol = np.sqrt(np.maximum(variance, 1e-8))
+    spread_rates = np.array([execution.stock_half_spread_bps, execution.option_half_spread_bps,
+                             execution.option_half_spread_bps]) / 10_000
+    slippage_rate = execution.slippage_bps / 10_000
+    cash = np.zeros((4, count))
+    stock_and_options = np.zeros((4, 3, count))
+    spreads = np.zeros_like(cash)
+    slippage = np.zeros_like(cash)
+    financed = np.zeros_like(cash)
+    limited_counts = np.zeros(4, dtype=int)
+    trace = []
+    for step, (time, level, vol) in enumerate(zip(times, spot, quoted_vol, strict=True)):
+        if step:
+            elapsed = float(time-times[step-1])
+            funding = exp(r*elapsed)
+            cash *= funding
+            financed *= funding
+            stock_and_options[:, 0] *= exp(q*elapsed)
+        remaining = maturities-time
+        quotes, deltas, gammas, vegas = np.stack([
+            _option_quote(level, vol, option.strike, left, r, q, option.call)
+            for option, left in zip((liability, near, far), remaining, strict=True)
+        ]).transpose(1, 0, 2)
+        if step == 0:
+            premium = float(quotes[0, 0])
+            cash.fill(premium)
+        if step < steps:
+            targets, limited = _quote_targets((deltas, gammas, vegas), level, option_limit, maturities)
+            limited_counts += limited
+        else:
+            targets = np.zeros_like(stock_and_options)
+        marks = np.vstack((level, quotes[1:]))
+        trade = targets-stock_and_options
+        turnover = np.abs(trade)*marks
+        spread_fee = np.sum(turnover*spread_rates[:, None], axis=1)
+        slippage_fee = np.sum(turnover, axis=1)*slippage_rate
+        trade_cost = spread_fee+slippage_fee
+        cash -= np.sum(trade*marks, axis=1) + trade_cost
+        spreads += spread_fee
+        slippage += slippage_fee
+        financed += trade_cost
+        stock_and_options = targets
+
+        def residual(greek, stock_greek=0):
+            return (targets[:, 0, 0]*stock_greek + targets[:, 1:, 0] @ greek[1:, 0] - greek[0, 0]).tolist()
+
+        pnl = cash[:, 0]+targets[:, :, 0] @ marks[:, 0]-quotes[0, 0]
+        trace.append(dict(
+            time=float(time), spot=float(level[0]), volatility=float(vol[0]), liability=float(quotes[0, 0]),
+            option_marks=quotes[1:, 0].tolist(), positions=targets[:, :, 0].tolist(),
+            cash=cash[:, 0].tolist(), pnl=pnl.tolist(),
+            cumulative_cost=(spreads[:, 0]+slippage[:, 0]).tolist(),
+            delta=residual(deltas, 1), gamma=residual(gammas), vega=residual(vegas),
+        ))
+    pnl = cash-quotes[0]
+    names = ("delta", "delta_gamma", "delta_vega", "delta_gamma_vega")
+    strategies = {}
+    for ix, name in enumerate(names):
+        strategies[name] = dict(
+            **_metrics(pnl[ix], spreads[ix]+slippage[ix], financed[ix], confidence),
+            mean_spread=float(np.mean(spreads[ix])), mean_slippage=float(np.mean(slippage[ix])),
+            limited_rebalances=int(limited_counts[ix]),
+            paired_squared_error_vs_delta=_paired_summary(pnl[ix]**2-pnl[0]**2),
+        )
+    zeros = np.zeros(count)
+    unhedged = _metrics(premium*exp(r*liability.years)-quotes[0], zeros, zeros, confidence)
+    return dict(premium=premium, paths=count, confidence=confidence, steps=steps,
+                strategies=strategies, unhedged=unhedged, trace=trace)

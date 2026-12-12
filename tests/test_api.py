@@ -449,3 +449,30 @@ def test_paired_hedging_experiment_replays(monkeypatch, tmp_path):
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
     config["paths"] = 16385
     assert client.post("/api/run", json=spec).status_code == 422
+
+
+
+def test_greek_hedges_save_and_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    config = {"paths": 256, "stock_half_spread_bps": 3, "slippage_bps": 2}
+    spec = {"module": "hedging", "settings": {"steps": 12, "greek_hedge": config}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    bundle = response.json()
+    result = bundle["result"]
+    assert "QE-M" in bundle["engine"]
+    assert result["paths"] == 256 and len(result["trace"]) == 13
+    assert [option["years"] for option in result["hedge_options"]] == [1.35, 2.]
+    assert result["trace"][-1]["positions"] == [[0, 0, 0]] * 4
+    assert abs(result["trace"][0]["vega"][3]) < 1e-12
+    assert result["strategies"]["delta_vega"]["mean_slippage"] > 0
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert restored["spec"]["settings"]["greek_hedge"]["stock_half_spread_bps"] == 3
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+    config["far_extension"] = .35
+    rejected = client.post("/api/run", json=spec)
+    assert rejected.status_code == 422 and "distinctly ordered" in rejected.json()["detail"]

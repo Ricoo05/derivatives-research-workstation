@@ -39,6 +39,8 @@ def run(spec:Run):
         engine = "Hagan lognormal SABR · SciPy least squares"
     if spec.module == "surface" and spec.settings.ssvi_quotes is not None:
         engine = "Gatheral–Jacquier SSVI · SciPy least squares"
+    if spec.module == "hedging" and spec.settings.greek_hedge is not None:
+        engine = "Heston QE-M paths · Black–Scholes quote Greeks"
     if spec.module == "hedging" and spec.settings.hedge_comparison is not None:
         engine = "Exact Merton paths · Paired hedge accounts"
     if spec.module == "lookback":

@@ -1,6 +1,6 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type Hedge,type HedgeComparison,type HedgeComparisonRun,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -44,6 +44,8 @@ export function Views({bundle}:{bundle:Result}){
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
+ if(mod==='hedging'&&'model' in d&&d.model==='Greek hedge comparison')
+   return <GreekHedgeView key={bundle.seconds} study={d} rate={bundle.spec.settings.rate}/>;
  if(mod==='hedging'&&'model' in d&&d.model==='Merton hedge comparison')
    return <HedgeComparisonView key={bundle.seconds} study={d} rate={bundle.spec.settings.rate}/>;
  if(mod==='hedging'){const h=d as Hedge;const t=h.trace.map(v=>v[0]);return <><Panel wide title="Hedge cash account" tag="First simulated path"><Chart data={[line(t,h.trace.map(r=>r[1]),'Underlying'),line(t,h.trace.map(r=>r[4]),'Cash','#87b69a'),line(t,h.trace.map(r=>r[2]),'Option liability','#c6a371')]} x="Time · years" y="USD"/></Panel><Panel title="Hedging error distribution"><Chart data={[hist(h.errors,'Hedging error')]} x="Final hedging error · USD" y="Paths"/></Panel><Panel title="Replication diagnostics"><Table headers={['Measure','USD']} rows={[[ 'Mean error',h.mean],['RMS error',h.rms],['Mean cost',h.mean_cost],['95% loss',h.loss95]]}/></Panel></>}
@@ -113,27 +115,30 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
    ]}/>
  </Panel>
 }
-function HedgeReplay({run,premium,rate}:{run:HedgeComparisonRun;premium:number;rate:number}){
- const [step,setStep]=useState(0);
+function ReplayControls({step,setStep,time,endpoint}:{step:number;setStep:(step:number)=>void;time:number;endpoint:number}){
  const [playing,setPlaying]=useState(false);
- const endpoint=run.trace.length-1;
- const point=run.trace[step];
  useEffect(()=>{
    if(!playing)return;
    if(step===endpoint){setPlaying(false);return}
    const timer=window.setTimeout(()=>setStep(step+1),Math.max(100,1600/endpoint));
    return ()=>window.clearTimeout(timer);
- },[endpoint,playing,step]);
+ },[endpoint,playing,step,setStep]);
+ return <div className="hedge-replay-controls">
+   <button onClick={()=>{if(!playing&&step===endpoint)setStep(0);setPlaying(!playing)}}>
+     {playing?'Pause replay':'Play replay'}
+   </button>
+   <label>Replay step <input type="range" min="0" max={endpoint} value={step}
+     onChange={e=>{setPlaying(false);setStep(+e.target.value)}}/></label>
+   <output aria-label="Replay progress">{step} / {endpoint} · {num(time,3)} years</output>
+ </div>
+}
+function HedgeReplay({run,premium,rate}:{run:HedgeComparisonRun;premium:number;rate:number}){
+ const [step,setStep]=useState(0);
+ const endpoint=run.trace.length-1;
+ const point=run.trace[step];
  const unhedgedCash=premium*Math.exp(rate*point.time);
  return <Panel title="Synchronized hedge replay" tag="First simulated path" wide>
-   <div className="hedge-replay-controls">
-     <button onClick={()=>{if(!playing&&step===endpoint)setStep(0);setPlaying(!playing)}}>
-       {playing?'Pause replay':'Play replay'}
-     </button>
-     <label>Replay step <input type="range" min="0" max={endpoint} value={step}
-       onChange={e=>{setPlaying(false);setStep(+e.target.value)}}/></label>
-     <output aria-label="Replay progress">{step} / {endpoint} · {num(point.time,3)} years</output>
-   </div>
+   <ReplayControls step={step} setStep={setStep} time={point.time} endpoint={endpoint}/>
    <Table headers={['Market state','USD']} rows={[
      ['Spot',point.spot],[step===endpoint?'Settled option payoff':'Option liability',point.liability],
    ]}/>
@@ -179,6 +184,57 @@ function HedgeComparisonView({study,rate}:{study:HedgeComparison;rate:number}){
      ]}/>
    </Panel>
    <HedgeReplay key={run.steps} run={run} premium={study.premium} rate={rate}/>
+ </>
+}
+const greekStrategies:GreekHedgeStrategy[]=['delta','delta_gamma','delta_vega','delta_gamma_vega'];
+const greekLabels=['Delta','Delta–gamma','Delta–vega','Delta–gamma–vega'];
+const greekColors=['#84a9ef','#e3b46f','#87b69a','#b79bdc'];
+function GreekHedgeReplay({study}:{study:GreekHedgeStudy}){
+ const [step,setStep]=useState(0);
+ const point=study.trace[step];
+ const positions=(asset:number)=>point.positions.map(holdings=>holdings[asset]);
+ return <Panel title="Synchronized option hedge accounts" tag="First simulated path" wide>
+   <ReplayControls step={step} setStep={setStep} time={point.time} endpoint={study.steps}/>
+   <Table headers={['Spot (USD)','Quote volatility (%)','Liability / payoff (USD)','Near call (USD)','Far call (USD)']}
+     rows={[[point.spot,point.volatility*100,point.liability,...point.option_marks]]}/>
+   <Table headers={['Account',...greekLabels]} rows={[
+     ['Stock shares',...positions(0)],['Near call units',...positions(1)],['Far call units',...positions(2)],
+     ['Cash (USD)',...point.cash],['Cumulative fees (USD)',...point.cumulative_cost],
+     ['P&L (USD)',...point.pnl],['Residual delta',...point.delta],
+     ['Residual gamma',...point.gamma],['Residual vega (USD per vol point)',...point.vega.map(v=>v/100)],
+   ]}/>
+ </Panel>
+}
+function GreekHedgeView({study,rate}:{study:GreekHedgeStudy;rate:number}){
+ const strategies=greekStrategies.map(key=>study.strategies[key]);
+ const accounts=[...strategies,study.unhedged];
+ const times=study.trace.map(point=>point.time);
+ const pnl=study.trace.map(point=>study.premium*Math.exp(rate*point.time)-point.liability);
+ return <>
+   <Panel title="Option hedge comparison" wide tag={num(study.paths,0)+' shared Heston QE-M paths'}>
+     <Table headers={['Measure',...greekLabels,'Unhedged']} rows={[
+       ['Net RMS error (USD)',...accounts.map(a=>a.rms)],
+       ['Before-fee RMS error (USD)',...accounts.map(a=>a.gross_rms)],
+       ['Mean P&L (USD)',...accounts.map(a=>a.mean)],
+       [num(100*study.confidence,1)+'% loss VaR (USD)',...accounts.map(a=>a.loss_var)],
+       [num(100*study.confidence,1)+'% loss ES (USD)',...accounts.map(a=>a.loss_es)],
+       ['Mean funded fees (USD)',...accounts.map(a=>a.mean_financed_cost)],
+       ['Squared-error difference vs delta (USD²)',...strategies.map(s=>s.paired_squared_error_vs_delta.mean),'—'],
+     ]}/>
+   </Panel>
+   <Panel title="First-path hedge P&L" tag="Black–Scholes marks at simulated volatility">
+     <Chart showLegend x="Maturity · years" y="P&L · USD" data={[
+       ...greekLabels.map((label,index)=>line(times,study.trace.map(point=>point.pnl[index]),label,greekColors[index])),
+       line(times,pnl,'Unhedged','#87909d'),
+     ]}/>
+   </Panel>
+   <Panel title="Execution and hedge limits">
+     <Table headers={['Strategy','Mean half-spread (USD)','Mean slippage (USD)','Limited rebalances']}
+       rows={strategies.map((s,i)=>[greekLabels[i],s.mean_spread,s.mean_slippage,num(s.limited_rebalances,0)])}/>
+     <Table headers={['Hedge instrument','Strike (USD)','Expiry (years)']}
+       rows={study.hedge_options.map((option,index)=>[index===0?'Near call':'Far call',option.strike,option.years])}/>
+   </Panel>
+   <GreekHedgeReplay study={study}/>
  </>
 }
 function SSVIView({fit}:{fit:SSVIResult}){

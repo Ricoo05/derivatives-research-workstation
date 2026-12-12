@@ -5,7 +5,9 @@ import pytest
 
 from finos_core import Contract, price
 from finos_core.analytics import greeks
-from finos_core.hedging import hedge_model_comparison
+from finos_core.hedging import (
+    HedgeExecution, HedgeOption, hedge_greeks_comparison, hedge_model_comparison,
+)
 from finos_core.merton import MertonJumps, merton_delta, merton_series
 
 
@@ -104,3 +106,79 @@ def test_rejects_incompatible_frequencies_and_path_budget():
         hedge_model_comparison(*args, count=100_000)
     with pytest.raises(ValueError, match="integers"):
         hedge_model_comparison(*args, frequencies=(2.4, 12.))
+
+
+OPTION_HEDGE_MARKET = (100., HedgeOption(100., 1.), HedgeOption(99., 1.35), HedgeOption(103., 2.),
+                       .035, .012, (2., .04, .35, -.65, .05))
+
+
+def test_option_hedge_ratios_solve_independent_greek_matrix():
+    s, liability, near, far, r, q, heston = OPTION_HEDGE_MARKET
+    study = hedge_greeks_comparison(*OPTION_HEDGE_MARKET, steps=12, count=128)
+    point = study["trace"][0]
+    sigma = np.sqrt(heston[-1])
+    rows = [[greeks(s, option.strike, option.years, r, q, sigma, option.call)[key]
+             for option in (liability, near, far)] for key in ("delta", "gamma", "vega")]
+    matrix = np.array(rows)
+    expected = np.linalg.solve(np.column_stack(([1., 0., 0.], matrix[:, 1:])), matrix[:, 0])
+    np.testing.assert_allclose(point["positions"][3], expected, atol=1e-13)
+    np.testing.assert_allclose(point["delta"], 0., atol=1e-13)
+    assert point["gamma"][1] == pytest.approx(0., abs=1e-14)
+    assert point["vega"][2] == pytest.approx(0., abs=1e-13)
+    assert point["vega"][1] > 0 and point["gamma"][2] < 0
+    assert study["premium"] == pytest.approx(price(Contract(s, 100., 1., r, q, sigma, True)))
+
+
+def test_option_hedge_cash_ledger_reconstructs_spreads_slippage_and_liquidation():
+    r, q = OPTION_HEDGE_MARKET[4:6]
+    execution = HedgeExecution(1., 15., 2.)
+    study = hedge_greeks_comparison(*OPTION_HEDGE_MARKET, execution=execution, steps=12, count=256)
+    no_cost = hedge_greeks_comparison(*OPTION_HEDGE_MARKET, steps=12, count=256)
+    assert study == hedge_greeks_comparison(*OPTION_HEDGE_MARKET, execution=execution, steps=12, count=256)
+    assert study["unhedged"] == no_cost["unhedged"]
+    cash = np.full(4, study["premium"])
+    previous = np.zeros((4, 3))
+    costs = np.zeros(4)
+    previous_time = 0.
+    for point, free in zip(study["trace"], no_cost["trace"], strict=True):
+        dt = point["time"]-previous_time
+        prices = np.array([point["spot"], *point["option_marks"]])
+        positions = np.array(point["positions"])
+        assert point["positions"] == free["positions"]
+        previous[:, 0] *= exp(q*dt)
+        trade = positions-previous
+        cost = (np.abs(trade)*prices) @ (np.array([3., 17., 17.])/10000)
+        costs += cost
+        cash = cash*exp(r*dt) - trade @ prices - cost
+        np.testing.assert_allclose(point["cash"], cash, atol=1e-12)
+        np.testing.assert_allclose(point["cumulative_cost"], costs, atol=1e-12)
+        np.testing.assert_allclose(point["pnl"], cash + positions @ prices - point["liability"], atol=1e-12)
+        previous = positions
+        previous_time = point["time"]
+    np.testing.assert_array_equal(previous, np.zeros((4, 3)))
+    assert previous_time == 1 and point["liability"] == max(point["spot"]-100, 0)
+    for name, stats in study["strategies"].items():
+        assert stats["mean"] + stats["mean_financed_cost"] == pytest.approx(no_cost["strategies"][name]["mean"])
+        assert stats["gross_rms"] == pytest.approx(no_cost["strategies"][name]["rms"])
+        assert stats["mean_cost"] == pytest.approx(stats["mean_spread"] + stats["mean_slippage"])
+
+
+def test_option_limits_and_maturity_degeneracy_are_visible():
+    s, liability, near, _, *rest = OPTION_HEDGE_MARKET
+    with pytest.raises(ValueError, match="distinctly ordered"):
+        hedge_greeks_comparison(s, liability, near, near, *rest, steps=12, count=128)
+    study = hedge_greeks_comparison(*OPTION_HEDGE_MARKET, steps=12, count=128, option_limit=.05)
+    assert study["strategies"]["delta_gamma"]["limited_rebalances"] > 0
+    assert study["strategies"]["delta_gamma_vega"]["limited_rebalances"] > 0
+    assert abs(study["trace"][0]["gamma"][3]) > 1e-3
+    assert max(np.abs(np.array(pt["positions"])[:, 1:]).max() for pt in study["trace"]) <= .05 + 1e-15
+
+
+def test_vega_hedges_reduce_error_in_seeded_moving_volatility_scenario():
+    study = hedge_greeks_comparison(*OPTION_HEDGE_MARKET, steps=48, count=4096,
+                                    execution=HedgeExecution(1., 15., 2.))
+    strategies = study["strategies"]
+    assert strategies["delta_vega"]["rms"] < .65*strategies["delta"]["rms"]
+    assert strategies["delta_vega"]["paired_squared_error_vs_delta"]["confidence_interval"][1] < 0
+    assert strategies["delta_gamma_vega"]["loss_es"] < strategies["delta"]["loss_es"]
+    assert strategies["delta_gamma_vega"]["mean_cost"] > strategies["delta"]["mean_cost"]
