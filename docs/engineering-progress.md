@@ -164,3 +164,7 @@ Scenario Analysis now saves and replays a matrix of relative spot, absolute impl
 ## Multi-asset portfolio risk
 
 Portfolio Risk now supports correlated full revaluation on three synthetic USD underlyings with sample covariance, EWMA and diagonal shrinkage. The result reconciles component expected shortfall by underlying and position and measures leave-one-out incremental expected shortfall. Edge verified holdings and estimator changes, five viewport sizes, and save, replay and export. The portable suite passed 279 tests with 21 live QuantLib skips. [Validation](validation.md#correlated-multi-asset-portfolio-risk) · [Multi-asset portfolio screenshot](screenshots/risk-multiasset.png)
+
+## Reproducible research update
+
+Added executable studies for path-dependent monitoring, SABR and SSVI, model-sensitive hedging, multi-asset risk, and combined market stresses. All fifteen notebooks executed in fresh portable kernels. The five-page research report now covers those methods and identifies the revisions used for Linux native and Windows portable validation.

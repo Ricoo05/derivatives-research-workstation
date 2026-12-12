@@ -87,6 +87,73 @@ paid = hedge(*settings,5)
 assert paid['mean'] < free['mean'] and paid['trace'][-1][3]==0
 for case in (free,paid):
     print({k:case[k] for k in ('mean','rms','mean_cost','loss95')})"""),
+    ("exotic-monitoring","Barrier and lookback monitoring","Measure the gap between continuous and scheduled monitoring for European path-dependent options.",
+     """from finos_core.barrier import barrier_mc, continuous_barrier_price
+from finos_core.lookback import lookback_mc, continuous_lookback_price
+barrier = (100, 100, .2, .1, 0, .3, 97)
+barrier_ref = continuous_barrier_price(*barrier, direction='down').knock_out
+barrier_mc_estimate = barrier_mc(*barrier, direction='down', paths=65536,
+    monitoring_times=[.2*i/50 for i in range(1, 51)]).knock_out
+lookback = (100, .5, .1, 0, .3, False)
+lookback_ref = continuous_lookback_price(*lookback, prior_extremum=110)
+lookback_mc_estimate = lookback_mc(*lookback, prior_extremum=110, paths=65536,
+    monitoring_times=[.5*i/40 for i in range(1, 41)])
+assert barrier_ref < barrier_mc_estimate.value
+assert lookback_ref > lookback_mc_estimate.value
+print('Barrier knock-out, continuous and discrete', barrier_ref, barrier_mc_estimate.value)
+print('Floating lookback put, continuous and discrete', lookback_ref, lookback_mc_estimate.value)"""),
+    ("sabr-ssvi","SABR and SSVI calibration","Compare a fixed-beta smile fit with a constrained multi-expiry surface fit.",
+     """from backend.schemas import Settings, SABRCalibrationSettings
+from backend.workflows import execute
+sabr = execute('calibration', Settings(sabr_calibration=SABRCalibrationSettings()))
+ssvi = execute('surface', Settings(ssvi_quotes='distorted'))
+assert sabr['success'] and sabr['rank'] == 3
+assert ssvi['observed_checks']['convexity_violations'] > 0
+assert not any(ssvi['fitted_checks'].values())
+print('SABR quote RMSE in volatility bp', 10000*sabr['rmse'])
+print('SSVI quote RMSE in volatility bp', 10000*ssvi['rmse'])
+print('Observed violations', ssvi['observed_checks'])"""),
+    ("model-hedging","Hedging under jumps and time-varying volatility","Separate a pricing-model comparison from hedging sensitivities with traded options.",
+     """from finos_core.hedging import HedgeExecution, HedgeOption, hedge_greeks_comparison, hedge_model_comparison
+from finos_core.merton import MertonJumps
+jump = hedge_model_comparison(100, 100, 1, .035, .012, .2, MertonJumps(.8, -.22, .28),
+                              frequencies=(12, 48, 192), count=8192, cost_bps=5)
+for run in jump['runs']:
+    print(run['steps'], run['matched']['rms'], run['proxy']['rms'])
+greeks = hedge_greeks_comparison(100, HedgeOption(100, 1), HedgeOption(99, 1.35), HedgeOption(103, 2),
+    .035, .012, (2, .04, .35, -.65, .05), execution=HedgeExecution(1, 15, 2), count=4096)
+assert greeks['strategies']['delta_vega']['rms'] < greeks['strategies']['delta']['rms']
+assert all(not any(units) for units in greeks['trace'][-1]['positions'])
+for name, row in greeks['strategies'].items():
+    print(name, row['rms'], row['mean_cost'], row['loss_es'])"""),
+    ("portfolio-risk","Walk-forward risk and expected-shortfall allocation","Reproduce four VaR forecasts and reconcile a correlated portfolio tail to its component positions.",
+     """from backend.schemas import MultiAssetRiskSettings, RiskBacktestSettings, Settings
+from backend.workflows import execute
+backtest = execute('risk', Settings(risk_backtest=RiskBacktestSettings()))
+assert len(backtest['losses']) == 252
+for method, forecast in backtest['methods'].items():
+    print(method, forecast['coverage']['exceptions'], forecast['coverage']['expected_exceptions'])
+positions = [
+    dict(asset=0, strike=100, years=1, quantity=10),
+    dict(asset=1, strike=88, years=.75, call=False, quantity=-6),
+    dict(asset=2, strike=124, years=1.5, call=False, quantity=3),
+]
+risk = execute('risk', Settings(multiasset_risk=MultiAssetRiskSettings(method='ewma', positions=positions)))
+assert abs(sum(row['component_es'] for row in risk['assets'])-risk['es']) < 1e-10
+print('Full revaluation VaR and ES', risk['var'], risk['es'])
+for asset in risk['assets']:
+    print(asset['name'], asset['component_es'], asset['incremental_es'])"""),
+    ("scenario-attribution","Combined scenario attribution","Apply joint spot, quote volatility and rate shocks and reconcile marginal contributions.",
+     """from backend.schemas import Settings, StressCase
+from backend.workflows import execute
+scenarios = [StressCase(name='Joint selloff', spot_pct=-12, vol_points=8, rate_bps=-75),
+             StressCase(name='Rate repricing', rate_bps=125)]
+report = execute('scenario', Settings(stress_matrix=scenarios))
+for case in report['scenarios']:
+    assert abs(sum(case['factor_contribution'])-case['pnl']) < 1e-10
+    assert abs(sum(row['pnl'] for row in case['instruments'])-case['pnl']) < 1e-10
+    print(case['name'], 'full P&L and Greek estimate', case['pnl'], case['approximation'])
+    print('Spot, volatility and rate contribution', case['factor_contribution'])"""),
     ("native-performance","Native and portable performance","Time identical estimator definitions on the available engines. Random streams differ across implementations.",
      """from statistics import median
 from time import perf_counter

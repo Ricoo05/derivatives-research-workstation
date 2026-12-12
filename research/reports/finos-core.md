@@ -2,11 +2,11 @@
 
 ## A High-Performance Framework for Stochastic Derivatives Valuation, Numerical Calibration and Portfolio Risk Analytics
 
-**Research report · Version 0.1.1 · 5 December 2026**
+**Research report · Version 0.1.1 · 13 December 2026**
 
 ### 1. Abstract
 
-FINOS Core combines analytical, Monte Carlo and finite-difference European pricing with stochastic-volatility simulation, model calibration and a browser research workstation. On the documented portable checkpoint, independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. A converging PDE grid reduced the at-the-money pricing error to USD 0.000587. A seeded synthetic backtest registered 21 daily VaR exceptions over 750 forecasts.
+FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid. The portable regression checkpoint passed 279 tests, and the workstation reproduced saved research results through its API and browser.
 
 ### 2. Introduction
 
@@ -27,29 +27,35 @@ For valuation the spot drift is r − q. Constant-volatility GBM uses exact logn
 > dS/S = (r − q) dt + √v dWₛ
 > dv = κ(θ − v) dt + ξ√v dWᵥ
 
-The simulation truncates the variance entering drift and diffusion at zero and advances the price in log space. This discretization preserves positive spot and incurs finite-step bias in the variance law.
+Full-truncation Euler and martingale-corrected quadratic-exponential schemes are available for Heston. The Merton process uses exact grid transitions for the compound Poisson jumps and lognormal diffusion. Path-dependent experiments label the observation schedule and use bridge or exact transition methods when applicable.
 
 <!-- page -->
 
 ### 6. Numerical pricing techniques
 
-For European Monte Carlo, exact GBM terminal draws eliminate time-discretization error. Antithetic sampling evaluates Z and −Z. Each paired payoff average is treated as one observation for standard errors.
+Exact GBM terminal draws eliminate time-discretization error for the European Monte Carlo baseline. Antithetic pairs are independent observations for standard errors. Randomized Sobol experiments use independent scrambles to estimate uncertainty. Carr-Madan FFT pricing is compared with analytical BSM, refined Heston quadrature, and the Merton Poisson series.
 
-The finite-difference solver changes variables to x = log(S/S₀). In time to expiry τ, its equation is Vτ = (σ²/2)Vₓₓ + (r − q − σ²/2)Vₓ − rV. Crank–Nicolson uses centered differences and initial implicit half-steps to damp high-frequency error from the payoff kink. The fitted Heston pricer uses characteristic-function inversion via Gauss–Legendre quadrature.
+Crank-Nicolson uses centered differences after initial implicit half-steps damp error from the payoff kink. The American solver uses backward Euler with policy iteration. Longstaff-Schwartz trains the exercise policy and values it on independent paths, with a control variate on the holdout sample. Barrier and lookback notebooks compare continuous monitoring with explicitly scheduled observations.
 
 ### 7. Model calibration
 
-The objective minimizes the sum of squared price residuals over a bounded parameter domain. The application starts away from the parameters used to generate its synthetic chain. It reports price RMSE, local Jacobian rank and conditioning, and reprices the fit with wider, finer quadrature. The surface checks strike monotonicity, convexity and calendar consistency at sampled or interpolated forward moneyness. Observations were noiseless, and local rank alone does not establish global identifiability.
+Heston calibration reports price errors, Jacobian rank, and refined quadrature at the solution. Fixed-beta SABR fits Black implied-volatility quotes for one expiry, with residual and identification diagnostics. Seven published QuantLib fixture values matched within 1.31e-13 in decimal volatility. [Hagan et al.](https://www.wilmott.com/managing-smile-risk/)
+
+SSVI anchors each expiry to its ATM total variance. Nondecreasing interpolation and the shape bound enforce the Gatheral-Jacquier sufficient conditions through the last expiry. The separate grid checker compares observed and fitted call-price and calendar diagnostics. The distorted example has 88.13 volatility basis points of fit RMSE, showing the trade-off between the quotes and the constraints. [Gatheral and Jacquier](https://arxiv.org/abs/1204.0646)
 
 ### 8. Portfolio risk methodology
 
-A portfolio loss is baseline present value minus horizon revaluation. The workbench shocks one equity factor, rolls option maturities and holds implied volatility constant for the horizon. Empirical VaR is the loss quantile. Expected shortfall averages the quantile function above that confidence level and includes fractional boundary mass. The separate stress workflow can shock spot and implied volatility together.
+Portfolio loss is starting NPV minus horizon NPV. The walk-forward one-day study compares historical and Gaussian full revaluation with delta-normal and delta-gamma forecasts. Forecasts use only preceding returns. Expected shortfall integrates the tail quantile function and includes fractional mass at the VaR boundary.
 
 ![Rolling VaR and exceptions](figures/risk-backtest.png)
 
-The backtest uses 1,000 seeded Gaussian log returns, a rolling window of 250 prior shocks, and a constant-maturity call/put book with frozen implied volatility. It observes 21 exceptions in 750 forecasts at 97.5% VaR. The nominal expectation is 18.75. Serial dependence from overlapping windows and the synthetic data-generating process limit interpretation.
+The figure reproduces the original study with 750 forecasts at 97.5% confidence. It records 21 exceptions against a nominal expectation of 18.75. The newer four-method lab uses a separate fixed synthetic tape with a labeled high-volatility block.
 
 <!-- page -->
+
+#### Multi-asset risk and stress testing
+
+For correlated USD options, sample or EWMA covariance and optional diagonal shrinkage drive common physical scenarios. Component ES allocates the portfolio tail by position and underlying. Incremental ES measures the change from removing a position on the same shocks. Scenario Analysis compares combined equity, volatility and flat-rate stresses and reconciles P&L by instrument and factor.
 
 ### 9. High-performance computing architecture
 
@@ -61,7 +67,9 @@ The European call uses S = K = 100, T = 1, r = 5%, q = 0 and σ = 20%. Monte Car
 
 ### 11. Empirical validation
 
-Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference within USD 1.87e-11. A fit to noiseless quotes priced three withheld strikes at a new maturity within USD 2.82e-12. Linux passed all 67 tests with the native binding and QuantLib required. Maximum discrepancies against QuantLib were USD 2.85e-14 or less for 18 Black prices and USD 8.73e-12 or less for 12 Heston prices.
+Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference within USD 1.87e-11. A fit to noiseless quotes priced three withheld strikes at a new maturity within USD 2.82e-12. The Linux native baseline at commit c13e339 passed 67 tests, one Release CTest, and one ASan/UBSan CTest. Maximum QuantLib differences were USD 2.85e-14 or less for 18 Black prices and USD 8.73e-12 or less for 12 Heston prices.
+
+The later Windows portable checkpoint passed 279 tests and skipped 21 live QuantLib checks. The browser suite exercised five viewport sizes and verified experiment replay and export. The Linux result applies to the recorded baseline revision. Windows Application Control prevented live native checks on the later checkpoint.
 
 ### 12. Performance benchmarks
 
@@ -71,21 +79,25 @@ Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference with
 | Portfolio marks and Greeks | 10,000 positions | 78.293 ms |
 | Heston calibration | 78 quotes | 86.363 ms |
 
+<!-- page -->
+
 ### 13. Numerical convergence analysis
 
 ![Monte Carlo and PDE convergence](figures/convergence.png)
 
 At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and USD 0.0423 for antithetic sampling. Refining the PDE from 80 to 640 intervals reduced error from USD 0.0379 to 0.000587, with approximately a factor of four per doubling on this fixture.
 
-<!-- page -->
-
 ### 14. Limitations
 
-The experiments use synthetic data and flat rates. The risk study covers one equity factor and one currency and uses a constant-volatility marking rule. Hedge simulation approximates continuous dividend accrual between discrete rebalances. The reported results cover European contracts. Linux Release and ASan/UBSan builds passed the native pricing and determinism test. On a two-CPU-quota AMD EPYC 7763 VM with GCC 14.2, one million antithetic paths took 25.479 ms with one worker and 12.065 ms with four. At 10,000 paths four workers took slightly longer. Hardware and engine differences preclude a cross-platform speedup claim.
+Experiments use synthetic data and flat rates. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
+
+The Linux baseline measurements were 25.479 ms with one worker and 12.065 ms with four for one million antithetic paths on a two-CPU-quota AMD EPYC 7763 VM. At 10,000 paths four workers were slightly slower. Hardware and engine differences preclude a cross-platform speedup claim.
 
 ### 15. Future research
 
-Add observed chains and spread-aware calibration to test parameter stability. Extend valuation to American options and transform grids using the methods in [8–9], and evaluate SABR and constrained surface fits with [10–11]. Extend the portfolio backtest to observed multivariate returns and compare exceptions and tail loss under model changes.
+Validate calibration and backtests on licensed observed quotes and returns. Extend factor maps to currencies and rate curves. Add independent hedge performance studies across contract, jump, and volatility regimes. The full project acceptance depends on a current Linux native run and verified CI.
+
+<!-- page -->
 
 ### 16. References
 

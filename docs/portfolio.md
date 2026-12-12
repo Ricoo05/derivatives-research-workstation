@@ -6,7 +6,7 @@ FINOS Core is a quantitative research workstation for European derivatives prici
 
 - Built a C++20 and Python derivatives engine with analytical pricing, antithetic Monte Carlo, finite differences and Heston calibration. Validated 12 Heston call prices against independent Riccati-ODE and Fourier-cosine calculations to within USD 1.87e-11 on the synthetic fixture.
 - Built a React and FastAPI workstation for pricing, calibration, 3D volatility, portfolio risk and hedging. Verified 14 end-to-end workflows against the local backend and checked five viewport sizes.
-- Developed a reproducible research suite with ten executed notebooks. Reduced at-the-money PDE error from USD 0.0379 to USD 0.000587 through grid refinement and measured a 13.074 ms median for one million antithetic terminal paths on the portable NumPy backend.
+- Developed a reproducible research suite with fifteen executed notebooks. Reduced at-the-money PDE error from USD 0.0379 to USD 0.000587 through grid refinement and measured a 13.074 ms median for one million antithetic terminal paths on the portable NumPy backend.
 
 ## Technical walkthrough
 
