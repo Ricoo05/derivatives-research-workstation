@@ -73,7 +73,12 @@ class SABRCalibrationSettings(StrictModel):
     initial_nu: float = Field(.35, ge=0, le=5)
     initial_rho: float = Field(-.25, ge=-.999, le=.999)
 
+class HedgeComparisonSettings(StrictModel):
+    base_intervals: int = Field(12, ge=1, le=12)
+    paths: int = Field(8192, ge=128, le=16384)
+
 class Settings(HestonParameters):
+    hedge_comparison: HedgeComparisonSettings | None = None
     ssvi_quotes: Literal["reference", "distorted"] | None = None
     sabr_calibration: SABRCalibrationSettings | None = None
     barrier: BarrierSettings = Field(default_factory=BarrierSettings)

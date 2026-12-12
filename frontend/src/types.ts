@@ -84,7 +84,8 @@ export interface SSVIResult {
  fitted_volatilities:number[][];residuals:number[][];rmse:number;max_error:number;
  success:boolean;message:string;evaluations:number;rank:number;condition:number|null;
 }
-export interface Settings {ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface HedgeComparisonSettings {base_intervals:number;paths:number}
+export interface Settings {hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -100,8 +101,22 @@ export interface AmericanPricing {
 export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
 export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
+interface HedgeMetrics {
+ errors:number[];mean:number;rms:number;gross_rms:number;mean_cost:number;mean_financed_cost:number;
+ loss_var:number;loss_es:number;
+}
+interface PairedGap {mean:number;standard_error:number;confidence_interval:[number,number]}
+interface HedgeLedgerPoint {time:number;spot:number;liability:number;shares:number[];cash:number[];fees:number[];pnl:number[]}
+export interface HedgeComparisonRun {
+ steps:number;matched:HedgeMetrics;proxy:HedgeMetrics;paired_pnl_gap:PairedGap;
+ paired_squared_error_gap:PairedGap;trace:HedgeLedgerPoint[];
+}
+export interface HedgeComparison {
+ model:'Merton hedge comparison';premium:number;proxy_vol:number;paths:number;confidence:number;
+ unhedged:HedgeMetrics;runs:HedgeComparisonRun[];
+}
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|Hedge|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|Hedge|HedgeComparison|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 export async function api<T>(route:string,data?:unknown):Promise<T>{
  const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});

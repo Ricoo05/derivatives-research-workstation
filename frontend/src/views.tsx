@@ -1,6 +1,6 @@
-import {useState,type ReactNode} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type Hedge,type HedgeComparison,type HedgeComparisonRun,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -44,6 +44,8 @@ export function Views({bundle}:{bundle:Result}){
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
+ if(mod==='hedging'&&'model' in d&&d.model==='Merton hedge comparison')
+   return <HedgeComparisonView key={bundle.seconds} study={d} rate={bundle.spec.settings.rate}/>;
  if(mod==='hedging'){const h=d as Hedge;const t=h.trace.map(v=>v[0]);return <><Panel wide title="Hedge cash account" tag="First simulated path"><Chart data={[line(t,h.trace.map(r=>r[1]),'Underlying'),line(t,h.trace.map(r=>r[4]),'Cash','#87b69a'),line(t,h.trace.map(r=>r[2]),'Option liability','#c6a371')]} x="Time · years" y="USD"/></Panel><Panel title="Hedging error distribution"><Chart data={[hist(h.errors,'Hedging error')]} x="Final hedging error · USD" y="Paths"/></Panel><Panel title="Replication diagnostics"><Table headers={['Measure','USD']} rows={[[ 'Mean error',h.mean],['RMS error',h.rms],['Mean cost',h.mean_cost],['95% loss',h.loss95]]}/></Panel></>}
  const b=d as Risk;
  return <><Panel wide title={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'} tag="Single underlying · USD"><Table headers={['Instrument','Strike','Years','Quantity','Base NPV',...(mod==='risk'?['Delta','Vega']:['Stressed NPV','P&L'])]} rows={b.rows.map((r,i)=>[r.call?'Call':'Put',r.strike,r.years,r.quantity,r.value,...(mod==='risk'?[r.delta,r.vega]:[r.value+b.impact[i],b.impact[i]])])}/></Panel><Panel title={mod==='risk'?'Portfolio loss distribution':'Instrument impact'}><Chart data={mod==='risk'?[hist(b.losses,'Revaluation loss')]:[{type:'bar',x:b.rows.map((r,i)=>(r.call?'Call ':'Put ')+(i+1)),y:b.impact,marker:{color:'#76aaba'}}]} x={mod==='risk'?'Loss · USD':'Instrument'} y={mod==='risk'?'Scenarios':'Stress P&L · USD'}/></Panel><Panel title={mod==='risk'?'Risk measures':'Scenario summary'}><Table headers={['Measure','USD']} rows={mod==='risk'?[[ 'Portfolio NPV',b.npv],['Full revaluation VaR',b.var],['Expected shortfall',b.es],['Delta-normal VaR',b.delta_normal_var]]:[['Base NPV',b.npv],['Stressed NPV',b.npv+b.scenario_pnl],['Full revaluation P&L',b.scenario_pnl],['Delta-gamma-vega P&L',b.approximation]]}/></Panel></>
@@ -110,6 +112,74 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
      ]:[]),
    ]}/>
  </Panel>
+}
+function HedgeReplay({run,premium,rate}:{run:HedgeComparisonRun;premium:number;rate:number}){
+ const [step,setStep]=useState(0);
+ const [playing,setPlaying]=useState(false);
+ const endpoint=run.trace.length-1;
+ const point=run.trace[step];
+ useEffect(()=>{
+   if(!playing)return;
+   if(step===endpoint){setPlaying(false);return}
+   const timer=window.setTimeout(()=>setStep(step+1),Math.max(100,1600/endpoint));
+   return ()=>window.clearTimeout(timer);
+ },[endpoint,playing,step]);
+ const unhedgedCash=premium*Math.exp(rate*point.time);
+ return <Panel title="Synchronized hedge replay" tag="First simulated path" wide>
+   <div className="hedge-replay-controls">
+     <button onClick={()=>{if(!playing&&step===endpoint)setStep(0);setPlaying(!playing)}}>
+       {playing?'Pause replay':'Play replay'}
+     </button>
+     <label>Replay step <input type="range" min="0" max={endpoint} value={step}
+       onChange={e=>{setPlaying(false);setStep(+e.target.value)}}/></label>
+     <output aria-label="Replay progress">{step} / {endpoint} · {num(point.time,3)} years</output>
+   </div>
+   <Table headers={['Market state','USD']} rows={[
+     ['Spot',point.spot],[step===endpoint?'Settled option payoff':'Option liability',point.liability],
+   ]}/>
+   <Table headers={['Account','Merton delta','Black–Scholes delta','Unhedged']} rows={[
+     ['Shares',...point.shares,0],['Cash (USD)',...point.cash,unhedgedCash],
+     ['Cumulative fees (USD)',...point.fees,0],
+     ['Mark-to-market P&L (USD)',...point.pnl,unhedgedCash-point.liability],
+   ]}/>
+ </Panel>
+}
+function HedgeComparisonView({study,rate}:{study:HedgeComparison;rate:number}){
+ const [frequency,setFrequency]=useState(study.runs[1].steps);
+ const run=study.runs.find(r=>r.steps===frequency)??study.runs[0];
+ const interval=(values:[number,number])=>values.map(value=>num(value)).join(' to ');
+ const steps=study.runs.map(r=>r.steps);
+ return <>
+   <Panel title="Paired hedge comparison" wide tag={num(study.paths,0)+' shared paths'}>
+     <label className="inline">Rebalancing intervals <select value={run.steps} onChange={event=>setFrequency(+event.target.value)}>
+       {steps.map(n=><option key={n} value={n}>{n}</option>)}
+     </select></label>
+     <Table headers={['Measure','Merton delta','Black–Scholes delta','Unhedged']}
+       rows={([
+         ['Net RMS error (USD)','rms'],['Before-fee RMS error (USD)','gross_rms'],
+         ['Mean P&L (USD)','mean'],['Mean funded fees (USD)','mean_financed_cost'],
+         [num(100*study.confidence,1)+'% loss VaR (USD)','loss_var'],
+         [num(100*study.confidence,1)+'% loss ES (USD)','loss_es'],
+       ] as const).map(([name,key])=>[name,run.matched[key],run.proxy[key],study.unhedged[key]])}/>
+   </Panel>
+   <Panel title="Rebalancing sensitivity">
+     <Chart showLegend x="Rebalancing intervals" y="Net RMS error · USD" data={[
+       line(steps,study.runs.map(r=>r.matched.rms),'Merton delta'),
+       line(steps,study.runs.map(r=>r.proxy.rms),'Black–Scholes delta','#e3b46f'),
+       line(steps,steps.map(()=>study.unhedged.rms),'Unhedged','#87b69a'),
+     ]}/>
+   </Panel>
+   <Panel title="Paired differences" tag="Black–Scholes minus Merton">
+     <Table headers={['Measure','Result']} rows={[
+       ['Common opening premium (USD)',study.premium],['Black–Scholes volatility (%)',100*study.proxy_vol],
+       ['Mean P&L difference (USD)',run.paired_pnl_gap.mean],
+       ['P&L difference 95% interval (USD)',interval(run.paired_pnl_gap.confidence_interval)],
+       ['Mean squared-error difference (USD²)',run.paired_squared_error_gap.mean],
+       ['Squared-error difference 95% interval (USD²)',interval(run.paired_squared_error_gap.confidence_interval)],
+     ]}/>
+   </Panel>
+   <HedgeReplay key={run.steps} run={run} premium={study.premium} rate={rate}/>
+ </>
 }
 function SSVIView({fit}:{fit:SSVIResult}){
  const [selected,setSelected]=useState(1);

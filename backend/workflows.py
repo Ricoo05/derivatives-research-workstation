@@ -10,6 +10,7 @@ from finos_core.multiasset import CorrelatedGBM
 from finos_core.fft import bsm_fft,heston_fft,merton_fft
 from finos_core.merton import merton_series
 from finos_core.heston import surface,calibrate,heston_calls
+from finos_core.hedging import hedge_model_comparison
 from finos_core.lsm import longstaff_schwartz
 from finos_core.lookback import continuous_lookback_price,lookback_mc
 from finos_core.processes import paths
@@ -260,6 +261,15 @@ def execute(module,c):
         return risk(c.spot,c.rate,c.dividend,c.vol,[p.model_dump() for p in c.positions],shocks,
                     c.days,c.confidence,c.shock,c.vol_shock)
     if module=="hedging":
+        config = c.hedge_comparison
+        if config is not None:
+            base = config.base_intervals
+            study = hedge_model_comparison(
+                c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.jumps,
+                frequencies=(base, 4*base, 16*base), count=config.paths, seed=c.seed,
+                cost_bps=c.costs, confidence=c.confidence, call=c.call,
+            )
+            return dict(model="Merton hedge comparison", **study)
         return hedge(c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.physical_vol,c.steps,1024,c.seed,c.costs,c.call)
     if module!="workbench": raise ValueError("Unknown research module")
     scheme = c.heston_scheme if c.model == "Heston" else "exact"

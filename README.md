@@ -160,7 +160,7 @@ for run in study["runs"]:
     print(run["steps"], run["matched"]["rms"], run["proxy"]["rms"])
 ```
 
-The two stock hedges use the same opening option premium, transaction-cost rate and simulated paths. An unhedged position provides a baseline. [Paired P&L, financing and numerical validation](docs/validation.md#paired-delta-hedging-under-jump-diffusion)
+The two stock hedges use the same opening option premium, transaction-cost rate and simulated paths. An unhedged position provides a baseline. In the Hedging Lab, select Paired delta to compare rebalancing frequencies and replay the accounts together. [Paired P&L, financing and numerical validation](docs/validation.md#paired-delta-hedging-under-jump-diffusion)
 
 ## Verification
 

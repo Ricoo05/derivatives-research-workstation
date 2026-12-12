@@ -420,3 +420,32 @@ def test_ssvi_surface_quote_diagnostics_and_replay(quote_set, snapshot_id, monke
     assert restored["spec"]["settings"]["ssvi_quotes"] == quote_set
     assert restored["result"] == result
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+
+def test_paired_hedging_experiment_replays(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    config = {"base_intervals": 3, "paths": 256}
+    settings = {"hedge_comparison": config, "costs": 5, "confidence": .975,
+                "jump_intensity": .8, "mean_log_jump": -.22, "jump_vol": .28}
+    spec = {"module": "hedging", "settings": settings}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    bundle = response.json()
+    result = bundle["result"]
+    assert "Paired" in bundle["engine"]
+    assert result["paths"] == 256 and result["confidence"] == .975
+    assert result["proxy_vol"] > .2
+    assert [run["steps"] for run in result["runs"]] == [3, 12, 48]
+    for run in result["runs"]:
+        assert len(run["trace"]) == run["steps"]+1
+        assert run["trace"][-1]["shares"] == [0, 0]
+        assert run["matched"]["mean_cost"] > 0 and run["proxy"]["loss_es"] >= run["proxy"]["loss_var"]
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"]["settings"]["hedge_comparison"] == config
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+    config["paths"] = 16385
+    assert client.post("/api/run", json=spec).status_code == 422

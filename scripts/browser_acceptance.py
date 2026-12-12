@@ -487,6 +487,48 @@ def accept(page, url, screenshots):
     with page.expect_download() as download:
         page.get_by_role("button", name="Export result").click()
     assert json.loads(download.value.path().read_text(encoding="utf8"))["result"] == hedge["result"]
+    page.get_by_role("combobox", name="Hedging study").select_option("comparison")
+    page.get_by_label("Base rebalancing intervals").fill("4")
+    page.get_by_label("Comparison paths").fill("1024")
+    page.get_by_label("Jumps per year").fill(".8")
+    page.get_by_label("Costs (bp)").fill("5")
+    with page.expect_response("**/api/run") as hedge_comparison:
+        page.get_by_role("button", name="Compare hedges").click()
+    assert hedge_comparison.value.ok, hedge_comparison.value.json()
+    paired = hedge_comparison.value.json()["result"]
+    assert [run["steps"] for run in paired["runs"]] == [4, 16, 64]
+    expect(page.get_by_role("heading", name="Paired hedge comparison")).to_be_visible()
+    expect(page.get_by_role("row", name="Net RMS error", exact=False)).to_be_visible()
+    page.get_by_role("combobox", name="Rebalancing intervals").select_option("64")
+    slider = page.get_by_role("slider", name="Replay step")
+    slider.press("End")
+    expect(page.get_by_label("Replay progress")).to_contain_text("64 / 64")
+    expect(page.get_by_role("row", name="Settled option payoff", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Play replay").click()
+    expect(page.get_by_role("button", name="Pause replay")).to_be_visible()
+    page.get_by_role("button", name="Pause replay").click()
+    slider.press("Home")
+    for _ in range(8):
+        slider.press("ArrowRight")
+    expect(page.get_by_label("Replay progress")).to_contain_text("8 / 64")
+    capture(page, screenshots / "hedging-comparison.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_comparison:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_comparison.value.status == 201
+    paired_id = saved_comparison.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_comparison:
+        page.locator(".entry").filter(has_text=paired_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_comparison.value.json()["result"] == paired
+    expect(page.get_by_label("Base rebalancing intervals")).to_have_value("4")
+    with page.expect_download() as download_comparison:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download_comparison.value.path().read_text(encoding="utf8"))["result"] == paired
     page.get_by_role("button", name="Hide inspector").click()
     page.get_by_role("button", name="Save layout").click()
     page.reload()
