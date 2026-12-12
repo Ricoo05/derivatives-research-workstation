@@ -14,6 +14,16 @@ type Page=Module|'experiments'|'benchmarks'|'methods';
 const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
 const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','▤','▥','§'];
+const stressMatrixDefaults=[
+ {name:'Equity selloff',spot_pct:-12,vol_points:8,rate_bps:-75},
+ {name:'Rate repricing',spot_pct:-4,vol_points:3,rate_bps:125},
+ {name:'Relief rally',spot_pct:9,vol_points:-3,rate_bps:50},
+];
+const stressFields=[
+ {key:'spot_pct',label:'Spot move (%)',min:-99.99,max:100},
+ {key:'vol_points',label:'Volatility move (points)',min:-100,max:100},
+ {key:'rate_bps',label:'Rate move (bp)',min:-1500,max:1500},
+] as const;
 const riskBacktestDefaults={window:126,observations:252,decay:.94};
 const riskBacktestFields=[
  {key:'window',label:'Prior return window',min:60,max:252,step:1},
@@ -53,6 +63,7 @@ const common:NumericKey[]=['spot','strike','years','rate','dividend','vol'];
 const hedgeComparisonControls:NumericKey[]=[...common,'costs','confidence','seed'];
 const primaryWorkbenchFields:NumericKey[]=['spot','strike',...(['kappa','theta','xi','rho','v0'] as const)];
 const hp:NumericKey[]=['kappa','theta','xi','rho','v0'];
+const stressMatrixControls:NumericKey[]=['spot','rate','dividend','vol'];
 const riskBacktestControls:NumericKey[]=['spot','rate','dividend','vol','physical_vol','confidence','seed'];
 const greekHedgeControls:NumericKey[]=[...common.filter(key=>key!=='vol'),...hp,'steps','confidence','seed'];
 const controls:Record<Module,NumericKey[]>={workbench:[...common,...hp,'seed','steps','paths'],pricing:[...common,'seed','paths'],calibration:hp,surface:['spot','rate','dividend',...hp],risk:['spot','rate','dividend','vol','physical_vol','confidence','days','seed'],scenario:['spot','vol','shock','vol_shock'],hedging:[...common,'physical_vol','steps','costs','seed'],basket:['strike','years','rate','paths','seed'],asian:[...common,'seed'],barrier:[...common,'paths','seed'],lookback:[...common,'paths','seed']};
@@ -101,6 +112,7 @@ function App(){
  const asian=page==='asian'?settings?.asian:null;
  const barrier=page==='barrier'?settings?.barrier:null;
  const lookback=page==='lookback'?settings?.lookback:null;
+ const stressMatrix=page==='scenario'?settings?.stress_matrix:null;
  const riskBacktest=page==='risk'?settings?.risk_backtest:null;
  const greekHedge=page==='hedging'?settings?.greek_hedge:null;
  const hedgeComparison=page==='hedging'?settings?.hedge_comparison:null;
@@ -141,6 +153,26 @@ function App(){
      return {...current,call,lookback:{...current.lookback,prior_extremum:null}};
    });
  }}><option>Call</option><option>Put</option></select></label>}
+ {page==='scenario'&&<label>Scenario study<select value={stressMatrix?'matrix':'single'}
+   onChange={e=>set('stress_matrix',e.target.value==='matrix'?stressMatrixDefaults:null)}>
+   <option value="single">Single</option><option value="matrix">Matrix</option>
+ </select></label>}
+ {stressMatrix&&<fieldset><legend>Hypothetical scenarios</legend>
+   {stressMatrix.map((row,index)=><div className="position" key={index}>
+     <label>Scenario name<input required aria-label={'Scenario name '+(index+1)} maxLength={36}
+       value={row.name} onChange={e=>set('stress_matrix',stressMatrix.map((v,i)=>i===index?{...v,name:e.target.value}:v))}/></label>
+     {stressFields.map(({key,label,min,max})=><label key={key}>{label}<input required type="number" step="any"
+       aria-label={label+' '+(index+1)} min={min} max={max} value={Number.isFinite(row[key])?row[key]:''}
+       onChange={e=>set('stress_matrix',stressMatrix.map((v,i)=>i===index?{...v,[key]:e.target.valueAsNumber}:v))}/></label>)}
+     <button type="button" disabled={stressMatrix.length===1}
+       onClick={()=>set('stress_matrix',stressMatrix.filter((_,i)=>i!==index))}>Remove scenario</button>
+   </div>)}
+   <button type="button" disabled={stressMatrix.length===8} onClick={()=>{
+     let suffix=stressMatrix.length+1;
+     while(stressMatrix.some(row=>row.name.trim()==='Scenario '+suffix))suffix++;
+     set('stress_matrix',[...stressMatrix,{name:'Scenario '+suffix,spot_pct:0,vol_points:0,rate_bps:0}]);
+   }}>Add scenario</button>
+ </fieldset>}
  {page==='risk'&&<label>Risk study<select value={riskBacktest?'backtest':'snapshot'}
    onChange={e=>set('risk_backtest',e.target.value==='backtest'?riskBacktestDefaults:null)}>
    <option value="snapshot">Snapshot</option><option value="backtest">Backtest</option>
@@ -192,7 +224,7 @@ function App(){
      onChange={e=>set('sabr_calibration',{...sabr,[key]:e.target.valueAsNumber})}/></label>)}
    <small>Initial ATM scale is α divided by F raised to 1 − β.</small>
  </fieldset>}
- {(page==='workbench'?workbenchFields:americanPricing?common:riskBacktest?riskBacktestControls:greekHedge?greekHedgeControls:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
+ {(page==='workbench'?workbenchFields:americanPricing?common:stressMatrix?stressMatrixControls:riskBacktest?riskBacktestControls:greekHedge?greekHedgeControls:hedgeComparison?hedgeComparisonControls:(sabr||ssvi)?[]:controls[page as Module]).filter(k=>!(lookback?.strike_type==='floating'&&k==='strike')).map(k=>{
    const initial=page==='calibration'?settings.calibration_initial:null;
    const value=initial?initial[k as keyof HestonInitial]:settings[k];
    const label=(mertonWorkbench||hedgeComparison)&&k==='vol'?'Diffusion volatility':fields[k];
@@ -291,7 +323,7 @@ function App(){
  onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
  </details>}
  {(page==='risk'||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
- <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':riskBacktest?'Run VaR backtest':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
+ <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':stressMatrix?'Run scenario matrix':riskBacktest?'Run VaR backtest':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
  <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>

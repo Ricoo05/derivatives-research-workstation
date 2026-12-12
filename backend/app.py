@@ -45,6 +45,8 @@ def run(spec:Run):
         engine = "Exact Merton paths · Paired hedge accounts"
     if spec.module == "risk" and spec.settings.risk_backtest is not None:
         engine = "Walk-forward full revaluation · EWMA"
+    if spec.module == "scenario" and spec.settings.stress_matrix is not None:
+        engine = "Black–Scholes revaluation · Bump-order attribution"
     if spec.module == "lookback":
         engine = "Extremum integration · NumPy simulation"
     if spec.module == "barrier":

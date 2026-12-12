@@ -501,3 +501,28 @@ def test_risk_backtest_reuses_fixed_tape_and_replays(monkeypatch, tmp_path):
     expanded = client.post("/api/run", json=spec).json()["result"]
     assert expanded["day_indices"][-60:] == result["day_indices"]
     assert expanded["losses"][-60:] == pytest.approx(result["losses"], abs=1e-11)
+
+
+
+def test_multifactor_stress_matrix_and_replay(monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    cases = [
+        {"name": "Joint", "spot_pct": -10, "vol_points": 6, "rate_bps": -125},
+        {"name": "Rates", "rate_bps": 50},
+    ]
+    spec = {"module": "scenario", "settings": {"stress_matrix": cases}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    joint, rate = result["scenarios"]
+    assert (joint["spot"], joint["volatility"], joint["rate"]) == pytest.approx((90., .26, .0225))
+    assert sum(joint["factor_contribution"]) == pytest.approx(joint["pnl"])
+    assert sum(row["pnl"] for row in joint["instruments"]) == pytest.approx(joint["pnl"])
+    assert rate["factor_contribution"] == pytest.approx([0., 0., rate["pnl"]])
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+    cases[0]["vol_points"] = -21
+    assert client.post("/api/run", json=spec).status_code == 422

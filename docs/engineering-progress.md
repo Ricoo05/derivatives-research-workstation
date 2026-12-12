@@ -156,3 +156,7 @@ Implemented delta–gamma, delta–vega and combined option hedges alongside sto
 ## Walk-forward VaR backtesting
 
 Added historical and Gaussian full revaluation, delta-normal and delta–gamma VaR and ES, daily EWMA, and out-of-sample coverage and exception tracking. Tests checked the first forecast against independent option prices and changed future returns to verify the forecast chronology. Portfolio Risk renders the forecast, realized losses, exceptions and coverage tests from a labeled synthetic tape. Edge verified the layout at five viewport sizes and exact reproduction through saved experiments and JSON export. The portable suite passed 269 tests with 21 live QuantLib skips. [Validation](validation.md#walk-forward-portfolio-var-backtesting) · [Portfolio risk screenshot](screenshots/risk-backtest.png)
+
+## Combined market stress scenarios
+
+Scenario Analysis now saves and replays a matrix of relative spot, absolute implied-volatility and flat-rate shocks. It compares full revaluation with the Greek estimate and reconciles factor contributions and instrument effects to portfolio P&L. Edge verified the editable scenario matrix, five viewport sizes and experiment replay and export. The portable suite passed 273 tests with 21 live QuantLib skips. [Reconciliation](validation.md#combined-market-stress-matrix) · [Scenario matrix screenshot](screenshots/stress-matrix.png)

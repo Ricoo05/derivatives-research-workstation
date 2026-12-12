@@ -281,3 +281,11 @@ The historical forecast fully revalues the portfolio on the preceding window of 
 The backtest applies the existing empirical quantile and integrated-quantile ES convention. A loss strictly above the forecast VaR is an exception. Kupiec unconditional coverage, Christoffersen independence and conditional coverage use the exception sequence. When transition counts do not identify the independence test, its statistic and the conditional statistic are unavailable.
 
 Tests compared the first forecast with independent scalar revaluations, checked the Taylor approximations with bumped prices, and altered future returns to prove they cannot change earlier forecasts. A zero-return series reproduced option time decay without creating numerical exceptions. The fixed synthetic lab tape `SYN-EQ-BT-01` has one labeled high-volatility block. With the default portfolio, 126 training returns, 252 test dates and 97.5% confidence, historical simulation recorded 9 exceptions and the other three methods each recorded 8, against an expectation of 6.3. Counts describe this synthetic tape.
+
+## Combined market stress matrix
+
+The single-underlying, USD option portfolio is held at its current maturities while spot changes by the specified relative percentage, volatility changes by absolute volatility points and the flat rate changes by basis points. Each scenario revalues the entire book and reports before and after NPV, full P&L and a local delta–gamma–vega–rho estimate.
+
+The factor contribution calculation evaluates the eight subsets of the three shocks. It averages each factor's incremental revaluation over the six orders in which shocks can be applied. This allocates interactions without selecting a preferred bump order and reconciles to full P&L for each instrument and the book. A zero-sized bump contributes zero. Tests independently reconstructed the six paths through the shock combinations, checked reconciliation and verified the single-factor and zero-volatility limits.
+
+In the browser acceptance portfolio, the hypothetical Equity selloff moved spot −12%, quote volatility +8 points and the flat rate −75 bp. Full revaluation gave −$79.2337 compared with −$74.7493 from the sensitivity estimate. The screenshots and presets use synthetic inputs.

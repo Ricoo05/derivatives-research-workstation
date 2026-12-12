@@ -19,6 +19,7 @@ from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
 from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
 from finos_core.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
+from finos_core.stress import MarketStress,scenario_matrix
 from finos_core.ssvi import SSVISurface,calibrate_ssvi,check_static_arbitrage
 from .schemas import Settings,HestonParameters
 
@@ -271,6 +272,11 @@ def execute(module,c):
         result["day_indices"] = [day + offset for day in result["day_indices"]]
         return dict(model="VaR backtest", snapshot="SYN-EQ-BT-01", stress_start=stress.start,
                     stress_end=stress.stop, **result)
+    if module == "scenario" and c.stress_matrix is not None:
+        stresses = [MarketStress(row.name, row.spot_pct/100, row.vol_points/100, row.rate_bps/10000)
+                    for row in c.stress_matrix]
+        result = scenario_matrix(c.spot, c.rate, c.dividend, c.vol, [p.model_dump() for p in c.positions], stresses)
+        return dict(model="Stress matrix", **result)
     if module in ("risk","scenario"):
         rng=np.random.default_rng(c.seed)
         # Physical log-return scenarios: zero mean log return, constant annual physical volatility.

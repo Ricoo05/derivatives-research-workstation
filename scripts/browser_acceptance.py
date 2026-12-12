@@ -506,6 +506,39 @@ def accept(page, url, screenshots):
     stress = navigation("Scenario analysis", "scenario", "Hypothetical stress revaluation")["result"]
     assert abs(sum(stress["impact"])-stress["scenario_pnl"]) < 1e-9
     capture(page, screenshots / "scenario.png")
+
+    page.get_by_role("combobox", name="Scenario study").select_option("matrix")
+    page.get_by_role("button", name="Add scenario").click()
+    page.get_by_label("Scenario name 4").fill("Rate-only test")
+    page.get_by_label("Rate move (bp) 4").fill("100")
+    with page.expect_response("**/api/run") as matrix_run:
+        page.get_by_role("button", name="Run scenario matrix").click()
+    assert matrix_run.value.ok, matrix_run.value.json()
+    matrix = matrix_run.value.json()["result"]
+    assert len(matrix["scenarios"]) == 4 and matrix["scenarios"][-1]["name"] == "Rate-only test"
+    assert matrix["scenarios"][-1]["factor_contribution"][:2] == [0, 0]
+    expect(page.get_by_role("heading", name="Hypothetical scenario comparison")).to_be_visible()
+    page.get_by_role("combobox", name="Scenario", exact=True).select_option("3")
+    expect(page.get_by_text("Rate-only test · USD", exact=True)).to_be_visible()
+    page.get_by_role("combobox", name="Scenario", exact=True).select_option("0")
+    capture(page, screenshots / "stress-matrix.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_matrix:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_matrix.value.status == 201
+    matrix_id = saved_matrix.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_matrix:
+        page.locator(".entry").filter(has_text=matrix_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_matrix.value.json()["result"] == matrix
+    expect(page.get_by_label("Scenario name 4")).to_have_value("Rate-only test")
+    with page.expect_download() as download_matrix:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(download_matrix.value.path().read_text(encoding="utf8"))["result"] == matrix
     hedge = navigation("Hedging laboratory", "hedging", "Hedge cash account")
     assert hedge["result"]["rms"] > 0 and hedge["result"]["trace"][-1][3] == 0
     capture(page, screenshots / "hedging.png")

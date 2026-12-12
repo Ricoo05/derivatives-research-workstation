@@ -93,7 +93,14 @@ class RiskBacktestSettings(StrictModel):
     observations: int = Field(252, ge=60, le=504)
     decay: float = Field(.94, ge=.8, le=.999)
 
+class StressCase(StrictModel):
+    name: str = Field(min_length=1, max_length=36)
+    spot_pct: float = Field(0., gt=-100, le=100)
+    vol_points: float = Field(0., ge=-100, le=100)
+    rate_bps: float = Field(0., ge=-1500, le=1500)
+
 class Settings(HestonParameters):
+    stress_matrix: Annotated[list[StressCase], Field(min_length=1, max_length=8)] | None = None
     risk_backtest: RiskBacktestSettings | None = None
     greek_hedge: GreekHedgeSettings | None = None
     hedge_comparison: HedgeComparisonSettings | None = None
