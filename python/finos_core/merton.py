@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from math import exp, expm1, floor, log
 
 import numpy as np
-from scipy.special import erf, log_ndtr
+from scipy.special import erf, log_ndtr, ndtr
 from scipy.stats import poisson
 
 
@@ -127,3 +127,35 @@ def merton_series(s, strikes, t, r, q, v, jumps, call=True, *, tail_tolerance=1e
             normalized[subset] = weights @ _normalized_black(moneyness, width)
         prices = np.clip(normalized*scale, lower, scale)
     return MertonSeries(prices, omitted*scale, (int(counts[0]), int(counts[-1])), omitted)
+
+
+
+def merton_delta(spots, strike, t, r, q, v, jumps, call=True, *, tail_tolerance=1e-12):
+    """Spot derivative of the Poisson-mixture price, using the stock-measure weights.
+
+    The absolute delta truncation bound is the omitted stock-measure mass times exp(-q*t).
+    Use the midpoint of the one-sided deltas at any deterministic exercise boundary.
+    """
+    spots = np.asarray(spots, dtype=float)
+    if (not np.isfinite([strike, t, r, q, v, tail_tolerance]).all() or strike <= 0 or min(t, v) < 0
+            or not np.all(np.isfinite(spots) & (spots > 0)) or not 1e-14 <= tail_tolerance <= .1):
+        raise ValueError("Require valid spot, market and Poisson tolerance inputs for Merton delta")
+    sign = 1. if call else -1.
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        _, stock, compensator, log_multiplier = _jump_terms(t, jumps)
+        counts, weights, _ = _poisson_window(stock, tail_tolerance)
+        width = np.hypot(v*np.sqrt(t), np.sqrt(counts)*jumps.jump_vol)
+        log_moneyness = np.log(spots.ravel()) - log(strike) + (r-q)*t
+        shifts = counts*log_multiplier - compensator
+        delta = np.empty(log_moneyness.size)
+        batch = max(1, 262_144//counts.size)
+        for start in range(0, delta.size, batch):
+            subset = slice(start, start+batch)
+            conditional = sign*(log_moneyness[subset] + shifts[:, None])
+            deterministic = (conditional > 0) + .5*(conditional == 0)
+            with np.errstate(over="ignore"):
+                standardized = np.divide(conditional, width[:, None], out=np.zeros_like(conditional),
+                                         where=width[:, None] > 0) + sign*width[:, None]/2
+            prob = np.where(width[:, None] > 0, ndtr(standardized), deterministic)
+            delta[subset] = sign*np.exp(-q*t)*np.einsum("i,ij->j", weights, prob)
+    return float(delta[0]) if spots.ndim == 0 else delta.reshape(spots.shape)

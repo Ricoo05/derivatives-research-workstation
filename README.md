@@ -146,6 +146,22 @@ print(check_static_arbitrage(k, t, fit.surface.total_variance(k, t[:, None])))
 
 The fit anchors each maturity to its supplied ATM quote and interpolates in ATM total variance. Use `check_static_arbitrage` to audit a grid of observed or fitted values. The Volatility Lab compares observed and fitted checks on reference and distorted synthetic quote sets. It also displays the residuals and interpolated smiles. [Continuous constraints and grid validation](docs/validation.md#ssvi-surface-construction-and-static-arbitrage)
 
+## Compare hedges with and without a jump model
+
+```python
+from finos_core.hedging import hedge_model_comparison
+from finos_core.merton import MertonJumps
+
+study = hedge_model_comparison(
+    100, 100, 1, .035, .012, .20, MertonJumps(.8, -.22, .28),
+    frequencies=(12, 48, 192), count=16384, cost_bps=5,
+)
+for run in study["runs"]:
+    print(run["steps"], run["matched"]["rms"], run["proxy"]["rms"])
+```
+
+The two stock hedges use the same opening option premium, transaction-cost rate and simulated paths. An unhedged position provides a baseline. [Paired P&L, financing and numerical validation](docs/validation.md#paired-delta-hedging-under-jump-diffusion)
+
 ## Verification
 
 ```text
