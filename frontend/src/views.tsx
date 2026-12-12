@@ -1,12 +1,12 @@
 import {useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type Calibration,type SABRCalibration,type Risk,type Hedge,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type Hedge,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
 function Table({headers,rows}:{headers:string[];rows:(string|number)[][]}){return <div className="scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{typeof cell==='number'?num(cell):cell}</td>)}</tr>)}</tbody></table></div>}
 function Curve({p}:{p:Pricing}){const n=p.convergence.map(v=>v.paths);return <Chart data={[line(n,p.convergence.map(v=>v.high),'Upper 95%','#6388ac'),{...line(n,p.convergence.map(v=>v.low),'Lower 95%','#6388ac'),fill:'tonexty',fillcolor:'rgba(90,136,182,.18)'},line(n,n.map(()=>p.analytical),'Analytical','#e3b46f'),line(n,p.convergence.map(v=>v.value),'Monte Carlo','#80bcdf')]} x="Paths" y="Option value · USD" height={210}/>}
-function SurfacePlot({s,select,height=225}:{s:Surface;select?:(t:number)=>void;height?:number}){return <Chart data={[{type:'surface',x:s.strikes,y:s.tenors,z:s.vol.map(row=>row.map(v=>v*100)),showscale:false,colorscale:[[0,'#445888'],[.45,'#538ba0'],[.8,'#75b794'],[1,'#c7cb84']],contours:{x:{show:true,color:'#35536b'},y:{show:true,color:'#35536b'}}}]} surface height={height} onSelect={select?p=>select(p.y):undefined}/>}
+function SurfacePlot({s,select,height=225,x}:{s:Pick<Surface,'strikes'|'tenors'|'vol'>;x?:string;select?:(t:number)=>void;height?:number}){return <Chart data={[{type:'surface',x:s.strikes,y:s.tenors,z:s.vol.map(row=>row.map(v=>v*100)),showscale:false,colorscale:[[0,'#445888'],[.45,'#538ba0'],[.8,'#75b794'],[1,'#c7cb84']],contours:{x:{show:true,color:'#35536b'},y:{show:true,color:'#35536b'}}}]} surface x={x} height={height} onSelect={select?p=>select(p.y):undefined}/>}
 const hist=(x:number[],name:string)=>({type:'histogram',x,name,nbinsx:35,marker:{color:'#69a7aa',line:{color:'#151c24',width:1}}});
 export function Views({bundle}:{bundle:Result}){
  const [tenor,setTenor]=useState(.5);const [variance,setVariance]=useState(false);
@@ -40,6 +40,7 @@ export function Views({bundle}:{bundle:Result}){
  }
  if(mod==='pricing'&&'exercise_style' in d&&d.exercise_style==='american') return <AmericanValuation p={d}/>;
  if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag="95% interval"><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
+ if(mod==='surface'&&'model' in d&&d.model==='SSVI')return <SSVIView fit={d}/>;
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
  if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={c.success?'Solver converged':'Solver failed'}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
@@ -109,6 +110,58 @@ function SobolPanel({result,reference,title='Randomized Sobol estimate'}:{
      ]:[]),
    ]}/>
  </Panel>
+}
+function SSVIView({fit}:{fit:SSVIResult}){
+ const [selected,setSelected]=useState(1);
+ const row=Math.max(0,fit.plot_tenors.indexOf(selected));
+ const maturity=fit.plot_tenors[row];
+ const quoteRow=fit.tenors.indexOf(maturity);
+ const percent=(vol:number)=>vol*100;
+ const checks={
+   calendar_violations:'Calendar crossings', monotonicity_violations:'Increasing call prices',
+   convexity_violations:'Negative butterflies',lower_slope_violations:'Vertical spread bounds',
+   call_bound_violations:'Call price bounds',
+ };
+ return <>
+   <Panel wide title="SSVI implied volatility surface" tag="Drag to rotate">
+     <SurfacePlot s={{strikes:fit.log_moneyness,tenors:fit.plot_tenors,vol:fit.plot_vol}}
+       x="log(K / F)" height={350} select={setSelected}/>
+   </Panel>
+   <Panel title="SSVI smile cross-section" tag={quoteRow<0?'Interpolated maturity':'Quoted maturity'}>
+     <label className="inline">Maturity <select value={maturity} onChange={e=>setSelected(+e.target.value)}>
+       {fit.plot_tenors.map(t=><option key={t} value={t}>{t} {t===1?'year':'years'}</option>)}
+     </select></label>
+     <Chart showLegend x="Log-forward moneyness" y="Black implied volatility · %" data={[
+       line(fit.log_moneyness,fit.plot_vol[row].map(percent),'SSVI fit'),
+       ...(quoteRow<0?[]:[{type:'scatter',mode:'markers',name:'Synthetic quotes',x:fit.log_moneyness,
+         y:fit.observed_volatilities[quoteRow].map(percent),marker:{size:7,color:'#e3b46f'}}]),
+     ]}/>
+   </Panel>
+   <Panel title="Static-arbitrage diagnostics" tag="Sampled quote grid">
+     <Table headers={['Check','Input quotes','SSVI fit']}
+       rows={(Object.keys(checks) as (keyof typeof checks)[]).map(key=>[
+         checks[key],String(fit.observed_checks[key]??'Unavailable'),String(fit.fitted_checks[key]??'Unavailable'),
+       ])}/>
+     <p>The fitted SSVI parameters and ATM interpolation enforce calendar and butterfly constraints through {fit.tenors.at(-1)} years.</p>
+   </Panel>
+   <Panel title="ATM total variance" tag="Quoted anchors">
+     <Chart x="Maturity · years" y="Total variance"
+       data={[line(fit.tenors,fit.surface.atm_total_variances,'ATM total variance')]}/>
+   </Panel>
+   <Panel title="SSVI fit diagnostics">
+     <Table headers={['Measure','Result']} rows={[
+       ['Wing scale η',fit.surface.eta],['Skew parameter ρ',fit.surface.rho],['Quote RMSE (bp)',fit.rmse*10000],
+       ['Largest quote error (bp)',fit.max_error*10000],['Jacobian rank',fit.rank+' / 2'],
+       ['Jacobian condition',fit.condition??'Rank deficient'],
+     ]}/>
+     {!fit.success&&<p>{fit.message}</p>}
+   </Panel>
+   <Panel wide title="SSVI quote residuals" tag="Fitted minus observed · bp">
+     <Chart data={[{type:'heatmap',x:fit.log_moneyness,y:fit.tenors,
+       z:fit.residuals.map(r=>r.map(v=>v*10000)),colorscale:[[0,'#6599e4'],[.5,'#242a35'],[1,'#e3b46f']],zmid:0}]}
+       x="Log-forward moneyness" y="Maturity · years"/>
+   </Panel>
+ </>
 }
 function SABRCalibrationView({fit}:{fit:SABRCalibration}){
  const labels={alpha:'Volatility scale α',beta:'Elasticity β (fixed)',nu:'Vol of vol ν',rho:'Correlation ρ'};

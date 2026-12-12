@@ -387,3 +387,36 @@ def test_sabr_calibration_snapshot_and_replay(monkeypatch, tmp_path):
 
     spec["settings"]["sabr_calibration"] = {**terms, "beta": 1.01}
     assert client.post("/api/run", json=spec).status_code == 422
+
+
+
+@pytest.mark.parametrize("quote_set, snapshot_id", [("reference", "SYN-SSVI-01"), ("distorted", "SYN-SSVI-02")])
+def test_ssvi_surface_quote_diagnostics_and_replay(quote_set, snapshot_id, monkeypatch, tmp_path):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    spec = {"module": "surface", "settings": {"ssvi_quotes": quote_set}}
+    response = client.post("/api/run", json=spec)
+    assert response.status_code == 200, response.text
+    bundle = response.json()
+    result = bundle["result"]
+    assert "SSVI" in bundle["engine"]
+    assert result["snapshot"] == snapshot_id
+    assert result["success"] and result["rank"] == 2
+    assert all(count == 0 for count in result["fitted_checks"].values())
+    assert len(result["plot_tenors"]) == 9 and .75 in result["plot_tenors"]
+    assert result["plot_vol"][result["plot_tenors"].index(1.)] == result["fitted_volatilities"][2]
+    assert len(result["log_moneyness"]) == 13 and result["log_moneyness"][6] == 0
+    if quote_set == "reference":
+        assert all(count == 0 for count in result["observed_checks"].values())
+        assert result["rmse"] < 1e-12
+    else:
+        assert result["observed_checks"]["calendar_violations"] == 1
+        assert result["observed_checks"]["convexity_violations"] == 3
+        assert result["rmse"] > .005
+        assert result["residuals"][1][7] < -.04
+
+    saved = client.post("/api/experiments", json=spec)
+    assert saved.status_code == 201
+    restored = client.get("/api/experiments/" + saved.json()["id"]).json()
+    assert restored["spec"]["settings"]["ssvi_quotes"] == quote_set
+    assert restored["result"] == result
+    assert client.post("/api/run", json=restored["spec"]).json()["result"] == result

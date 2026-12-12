@@ -17,6 +17,7 @@ from finos_core.pde import american_pde,european_pde
 from finos_core.risk import risk,hedge
 from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
 from finos_core.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
+from finos_core.ssvi import SSVISurface,calibrate_ssvi,check_static_arbitrage
 from .schemas import Settings,HestonParameters
 
 def grid(s):
@@ -45,6 +46,29 @@ def sabr_calibration(config):
         model="SABR", snapshot="SYN-SABR-01", forward=forward, maturity=maturity,
         strikes=strikes.tolist(), observed_volatilities=quotes.tolist(), initial=asdict(initial),
         **asdict(fit),
+    )
+
+
+def ssvi_surface(quote_set):
+    k = np.linspace(-.36, .36, 13)
+    tenors = np.array([.25, .5, 1., 2., 3.])
+    reference = SSVISurface(tenors, [.012, .022, .042, .080, .118], .70, -.52)
+    observed = reference.implied_volatility(k, tenors[:, None])
+    snapshot_id = "SYN-SSVI-01"
+    if quote_set == "distorted":
+        snapshot_id = "SYN-SSVI-02"
+        observed[1, 7] += .055
+        observed[2, 7] -= .045
+    fit = calibrate_ssvi(k, tenors, observed)
+    observed_checks = check_static_arbitrage(k, tenors, tenors[:, None] * observed**2)
+    fitted_checks = check_static_arbitrage(k, tenors, fit.surface.total_variance(k, tenors[:, None]))
+    plot_tenors = np.sort(np.concatenate((tenors, (tenors[1:] + tenors[:-1]) / 2)))
+    return dict(
+        model="SSVI", snapshot=snapshot_id, log_moneyness=k.tolist(), tenors=tenors.tolist(),
+        plot_tenors=plot_tenors.tolist(),
+        plot_vol=fit.surface.implied_volatility(k, plot_tenors[:, None]).tolist(),
+        observed_volatilities=observed.tolist(), observed_checks=asdict(observed_checks),
+        fitted_checks=asdict(fitted_checks), **asdict(fit),
     )
 
 
@@ -217,7 +241,10 @@ def execute(module,c):
             ))
         return result
     strikes,tenors=grid(c.spot)
-    if module=="surface": return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
+    if module=="surface":
+        if c.ssvi_quotes is not None:
+            return ssvi_surface(c.ssvi_quotes)
+        return surface(c.spot,strikes,tenors,c.rate,c.dividend,c.heston)
     if module=="calibration":
         if c.sabr_calibration is not None:
             return sabr_calibration(c.sabr_calibration)

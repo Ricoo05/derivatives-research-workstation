@@ -37,6 +37,8 @@ def run(spec:Run):
         engine = "SciPy scrambled Sobol"
     if spec.module == "calibration" and spec.settings.sabr_calibration is not None:
         engine = "Hagan lognormal SABR · SciPy least squares"
+    if spec.module == "surface" and spec.settings.ssvi_quotes is not None:
+        engine = "Gatheral–Jacquier SSVI · SciPy least squares"
     if spec.module == "lookback":
         engine = "Extremum integration · NumPy simulation"
     if spec.module == "barrier":

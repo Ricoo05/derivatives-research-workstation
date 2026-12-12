@@ -144,7 +144,7 @@ print(fit.surface.implied_volatility(k, 0.75))
 print(check_static_arbitrage(k, t, fit.surface.total_variance(k, t[:, None])))
 ```
 
-The fit anchors each maturity to its supplied ATM quote and interpolates in ATM total variance. Use `check_static_arbitrage` to audit a grid of observed or fitted values. [Continuous constraints and grid validation](docs/validation.md#ssvi-surface-construction-and-static-arbitrage)
+The fit anchors each maturity to its supplied ATM quote and interpolates in ATM total variance. Use `check_static_arbitrage` to audit a grid of observed or fitted values. The Volatility Lab compares observed and fitted checks on reference and distorted synthetic quote sets. It also displays the residuals and interpolated smiles. [Continuous constraints and grid validation](docs/validation.md#ssvi-surface-construction-and-static-arbitrage)
 
 ## Verification
 

@@ -74,6 +74,7 @@ class SABRCalibrationSettings(StrictModel):
     initial_rho: float = Field(-.25, ge=-.999, le=.999)
 
 class Settings(HestonParameters):
+    ssvi_quotes: Literal["reference", "distorted"] | None = None
     sabr_calibration: SABRCalibrationSettings | None = None
     barrier: BarrierSettings = Field(default_factory=BarrierSettings)
     lookback: LookbackSettings = Field(default_factory=LookbackSettings)

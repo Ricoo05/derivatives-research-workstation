@@ -411,10 +411,55 @@ def accept(page, url, screenshots):
     assert heston_again.value.json()["result"]["rank"] == 5
     expect(page.get_by_role("heading", name="Heston parameter fit")).to_be_visible()
     navigation("Volatility laboratory", "surface", "Implied volatility surface")
-    page.get_by_label("Maturity").select_option("1")
+    page.get_by_role("combobox", name="Maturity").select_option("1")
     expect(page.get_by_role("heading", name="Smile cross-section")).to_be_visible()
     expect(page.locator(".gl-container canvas").first).to_be_visible(timeout=20000)
     capture(page, screenshots / "volatility.png")
+
+    page.get_by_role("combobox", name="Surface model").select_option("ssvi")
+    with page.expect_response("**/api/run") as reference_surface:
+        page.get_by_role("button", name="Fit SSVI surface").click()
+    assert reference_surface.value.ok, reference_surface.value.json()
+    assert reference_surface.value.json()["result"]["rmse"] < 1e-12
+    page.get_by_role("combobox", name="Synthetic quote set").select_option("distorted")
+    expect(page.get_by_role("button", name="Save experiment")).to_be_disabled()
+    with page.expect_response("**/api/run") as distorted_surface:
+        page.get_by_role("button", name="Fit SSVI surface").click()
+    assert distorted_surface.value.ok, distorted_surface.value.json()
+    ssvi = distorted_surface.value.json()["result"]
+    assert ssvi["observed_checks"]["calendar_violations"] == 1
+    assert ssvi["observed_checks"]["convexity_violations"] == 3
+    assert not any(ssvi["fitted_checks"].values())
+    expect(page.locator(".metadata")).to_contain_text("SYN-SSVI-02")
+    expect(page.get_by_role("heading", name="SSVI quote residuals")).to_be_visible()
+    expect(page.locator(".gl-container canvas").first).to_be_visible(timeout=20000)
+    page.get_by_role("combobox", name="Maturity").select_option("0.75")
+    expect(page.get_by_text("Interpolated maturity", exact=True)).to_be_visible()
+    page.get_by_role("combobox", name="Maturity").select_option("1")
+    expect(page.get_by_text("Quoted maturity", exact=True)).to_be_visible()
+    capture(page, screenshots / "volatility-ssvi.png")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    with page.expect_response("**/api/experiments") as saved_surface:
+        page.get_by_role("button", name="Save experiment").click()
+    assert saved_surface.value.status == 201
+    ssvi_id = saved_surface.value.json()["id"]
+    page.get_by_role("navigation").get_by_role("button", name="Research experiments").click()
+    with page.expect_response("**/api/run") as replay_ssvi:
+        page.locator(".entry").filter(has_text=ssvi_id[:8]).get_by_role(
+            "button", name="Reload and reproduce").click()
+    assert replay_ssvi.value.json()["result"] == ssvi
+    expect(page.get_by_role("combobox", name="Synthetic quote set")).to_have_value("distorted")
+    with page.expect_download() as exported_surface:
+        page.get_by_role("button", name="Export result").click()
+    assert json.loads(exported_surface.value.path().read_text(encoding="utf8"))["result"] == ssvi
+    page.get_by_role("combobox", name="Surface model").select_option("heston")
+    with page.expect_response("**/api/run") as heston_surface:
+        page.get_by_role("button", name="Run calculation").click()
+    assert heston_surface.value.ok
+    expect(page.get_by_role("heading", name="Implied volatility surface", exact=True)).to_be_visible()
 
     navigation("Portfolio risk", "risk", "Portfolio exposures")
     page.get_by_role("button", name="Add position").click()
