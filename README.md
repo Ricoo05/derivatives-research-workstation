@@ -130,6 +130,22 @@ print(fit.parameters, fit.rmse, fit.rank)
 
 The Python API fits one expiry at a time with fixed beta and optional quote weights. Volatilities are decimal Black implied volatilities. Calibration Studio offers a fixed synthetic SABR smile with editable starting parameters and beta, quote residuals, and experiment replay. [Reference comparison, solver bounds and diagnostics](docs/validation.md#sabr-lognormal-smile-and-calibration)
 
+## Fit an SSVI volatility surface
+
+```python
+import numpy as np
+from finos_core.ssvi import SSVISurface, calibrate_ssvi, check_static_arbitrage
+
+k = np.array([-0.30, -0.15, 0.0, 0.15, 0.30])  # log(strike / forward)
+t = np.array([0.25, 0.5, 1.0, 2.0])
+sample = SSVISurface(t, [0.012, 0.022, 0.042, 0.081], eta=0.75, rho=-0.55)
+fit = calibrate_ssvi(k, t, sample.implied_volatility(k, t[:, None]))
+print(fit.surface.implied_volatility(k, 0.75))
+print(check_static_arbitrage(k, t, fit.surface.total_variance(k, t[:, None])))
+```
+
+The fit anchors each maturity to its supplied ATM quote and interpolates in ATM total variance. Use `check_static_arbitrage` to audit a grid of observed or fitted values. [Continuous constraints and grid validation](docs/validation.md#ssvi-surface-construction-and-static-arbitrage)
+
 ## Verification
 
 ```text
