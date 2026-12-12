@@ -168,3 +168,9 @@ Portfolio Risk now supports correlated full revaluation on three synthetic USD u
 ## Reproducible research update
 
 Added executable studies for path-dependent monitoring, SABR and SSVI, model-sensitive hedging, multi-asset risk, and combined market stresses. All fifteen notebooks executed in fresh portable kernels. The five-page research report now covers those methods and identifies the revisions used for Linux native and Windows portable validation.
+
+## Release review checkpoint
+
+Built the source distribution and Windows CPython 3.13 wheel from clean commit `c684f47`. The installed wheel passed the complete portable suite with 279 passes and 21 live QuantLib skips. Windows Application Control blocked loading the compiled extension. The C++ sources and CMake configuration match the previously verified Linux commit `c13e339`, but the current Python package still needs a native Linux run with QuantLib, sanitizer validation and CI. The release files are in `.local/release-artifacts/c684f47`.
+
+The authenticated GitHub account is `Ricoo05`. Its public `finos-core` repository is a separate Java settlement and ledger application. The two repositories have no common commit history. Keep that repository separate and use a distinct destination for the derivatives work after its acceptance checks. No derivatives revision was pushed during this checkpoint.
