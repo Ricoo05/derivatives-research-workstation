@@ -4,6 +4,21 @@ FINOS Core is a local quantitative research workstation for stochastic derivativ
 
 ![Local research workbench running Heston QE-M in Edge](docs/screenshots/workbench-qem.png)
 
+## Review the evidence
+
+For a short technical walkthrough, start with the [research report](research/reports/finos-core.pdf) and [reproducible notebooks](research/notebooks). The [interview guide](docs/portfolio.md) follows an option from valuation through calibration, portfolio risk and hedging.
+
+| Question | Measured result | Reproduce |
+| --- | --- | --- |
+| Does the grid resolve short-dated options? | On 240 synthetic calls the largest absolute error fell from USD 0.1243 to USD 0.00481 after scaling the grid with total volatility. | [Grid study](docs/validation.md#pricing-release-review) |
+| Does Heston pricing agree with an independent implementation? | Twelve reference prices agreed within USD 1.87e−11. | [Riccati ODE and COS tests](tests/test_model_risk.py) |
+| How does Monte Carlo scale? | At the Linux baseline `c13e339`, one million antithetic terminal paths took a median 25.479 ms with one worker and 12.065 ms with four. Four workers were slower at 10,000 paths. | [Hardware and raw samples](docs/validation.md#linux-native-validation) |
+| Can a hedge be replayed? | Saved experiments can rerun the simulation and compare the new numerical output with the stored result. | [Hedge ledger](docs/screenshots/hedging-options.png) · [Browser tests](scripts/browser_acceptance.py) |
+
+**Release checks.** At `ac43697`, 317 native Linux tests passed with QuantLib required and 92% Python core statement coverage. On Windows, 296 portable tests passed with 21 live QuantLib skips. The five-size Edge suite exercised the local backend, experiment replay and export. [Test evidence and limitations](docs/validation.md#version-012)
+
+**Scope.** This version uses synthetic market snapshots, flat rates, continuous dividends and USD reporting. The 240-contract grid informed the resolution choice. On a separate [512-contract sample](docs/validation.md#unseen-parameter-combinations), maximum absolute error was USD 0.00402 at spot 100. Market-data import, multi-currency risk, curve construction, credit exposure and persistent job orchestration remain open. The local service assumes a trusted operator. See [security assumptions](SECURITY.md) and [validation limitations](docs/validation.md).
+
 ## Run locally
 
 Install Python 3.13, Node.js 24, npm and a C++20 compiler. From the repository root:
@@ -29,7 +44,7 @@ estimate, standard_error = monte_carlo(contract, 100_000, 42, True, 4)
 print(ENGINE, price(contract), estimate, standard_error)
 ```
 
-The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates exact GBM paths or Heston paths using full-truncation Euler or martingale-corrected quadratic exponential (QE-M). The inspector selects the Heston scheme and each result records the scheme used. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk, stress and hedging use a single underlying and USD reporting.
+The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and antithetic Monte Carlo. The research workbench generates exact GBM paths or Heston paths using full-truncation Euler or martingale-corrected quadratic exponential (QE-M). The inspector selects the Heston scheme and each result records the scheme used. The volatility laboratory inspects a computed Heston surface and discrete arbitrage diagnostics. Calibration fits a bounded Heston model to a labelled synthetic chain. Risk supports single-underlying studies and a correlated three-underlying USD portfolio. Stress and hedging use a single underlying. The pricing table reports the finite-difference mesh. [Grid accuracy and uncertainty limits](docs/validation.md#pricing-release-review)
 
 Select American exercise in the pricing laboratory to compare the fine-grid valuation with the European reference and immediate exercise value. The lab reports results for 400 and 800 intervals in both dimensions. The Python example below uses the default 400-interval grid and returns about $6.08505 for the one-year put. Both entry points use flat rates, constant volatility and a continuous dividend yield. [Grid refinement and independent references](docs/validation.md#american-exercise)
 
@@ -169,6 +184,21 @@ In Portfolio Risk, select Backtest to compare historical simulation, delta-norma
 ## Compare combined market stresses
 
 In Scenario Analysis, select Matrix to edit hypothetical changes to spot, implied volatility and the flat risk-free rate. The report shows before and after values by instrument, full-revaluation P&L, a sensitivity estimate and factor contributions. [Shock units and reconciliation](docs/validation.md#combined-market-stress-matrix)
+
+## C++ example
+
+Link against the CMake target `finos`. Worker threads simulate deterministic blocks and the caller merges the results in block order.
+
+```cpp
+#include "finos/pricing.hpp"
+#include <iostream>
+
+int main() {
+    const finos::Contract call{100, 100, 1, 0.05, 0, 0.2, true};
+    const auto mc = finos::monte_carlo(call, 100000, 42, true, 4);
+    std::cout << finos::price(call) << " " << mc.value << " " << mc.standard_error << '\n';
+}
+```
 
 ## Verification
 

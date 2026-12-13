@@ -2,6 +2,66 @@
 
 The Windows checkpoint used Python 3.13.2, NumPy 2.5.5, and Microsoft Edge 158.0.4370.61. The native C++20 library, CTest executable and Python extension built with MSVC 19.44. Windows Application Control blocked the test executable, the Python extension and QuantLib. The backend used its explicitly selected NumPy implementation for the measurements below.
 
+## Version 0.1.2
+
+The application under test was `ac4369774d7838d81f1d36888cbe3714b296795f`. The Linux runner compared package and C++ sources with `92e9a69` before reusing that wheel. The later revision changed the workstation grid policy and added a regression case and a study. The tables and figures from older checkpoints below retain their original dates or revisions.
+
+| Check | Observed result |
+| --- | --- |
+| Linux native Python and API suite, QuantLib required | 317 passed, 92% Python core statement coverage |
+| Release CTest and ASan/UBSan CTest on identical C++ sources | 1/1 in each configuration |
+| Windows CPython 3.13 installed wheel with `FINOS_ENGINE=numpy` | 296 passed, 21 live QuantLib skips, two dependency warnings, 94% Python core statement coverage |
+| Notebook execution | 15/15 on Windows, 15/15 on Linux at `92e9a69` with unchanged notebook sources |
+| Edge with local FastAPI and temporary SQLite | Acceptance passed at five viewport sizes, including rare-event screening and replay |
+
+Coverage concerns the Python library only. Windows Application Control prevented native execution. The Windows command used `-p no:hypothesispytest` because the reporting plug-in was blocked. No project test relies on that plug-in.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Git archive of `ac43697` | `1710ca0914481b93acc68641921a2d6e1b60ee8d91fb99665df102e2f777265a` |
+| Git archive of `92e9a69` | `ec9fb95e6f966b43c8294fdfc1714bae49bcd03a0d16c6bace0f6ba2b163374d` |
+| Windows wheel built from `92e9a69` | `66a592c678e98bc206af2cca905b202c097507c02c00f3c419bb2651c60ed2d4` |
+| Source distribution built from `92e9a69` | `0c3f40ee840975d96cc8d549d9e1493940266b32486a9244fdbdd67783e059fe` |
+
+## Pricing release review
+
+A regression at spot and strike 100, zero rates and yields, maturity 0.02 years and annual volatility 1% exposed an over-wide spatial grid. The old European calculation returned USD 0.00990090 against the analytical USD 0.05641895. The revised grid returned USD 0.05641870. At zero carry, waiting is optimal for either convex payoff. The 800-interval American price was USD 0.05640732, compared with USD 0.03449637 before the fix.
+
+The European scheme works with discounted spot and strike. It solves the out-of-the-money leg and adds intrinsic by parity. With total volatility `w = σ√T`, the log-grid half-width is `R = 8w + w²/2`. The up and down intensities sum to `σ²/h²` and have ratio `exp(−h)`, so the discrete generator annihilates both a constant and the underlying. In the strike cell, integrating the linear part of the payoff kink adds `B × max(h/2 − d, 0)²/(2h)` to the nearest interior node, where B is discounted strike and d is its log-distance from that node. Two initial pairs of implicit half-steps damp high frequencies. American exercise retains the original carry and obstacle system, with the arbitrary minimum log-width removed.
+
+The workstation chooses `n = max(200, 2 ceil(R / 0.04))` spatial intervals and `max(150, floor(n/2))` time steps. The exported `pde_grid` records both. The library still accepts explicit grid sizes for convergence experiments.
+
+| Synthetic European calls at spot 100 | Cases | Median absolute error (USD) | Maximum (USD) | Above USD 0.01 |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed 200 × 150 grid | 240 | 0.000223 | 0.124265 | 43 |
+| Workstation grid | 240 | 0.000223 | 0.004806 | 0 |
+
+Run `python -m research.pde_review` to reproduce the comparison with analytical values. The largest error was the five-year, strike 150 call at zero carry and 100% volatility. The workstation used 1,020 × 510 intervals. Both rows use the revised solver. This grid helped select the resolution rule, so these numbers describe in-sample absolute error. They provide no bound on other inputs or relative accuracy for tiny premiums. An option with a strike beyond the truncated domain can have a positive analytical premium even if the PDE returns zero.
+
+### Unseen parameter combinations
+
+After freezing the mesh rule at `ac43697`, a second, independently drawn sample of 512 calls and puts had median absolute error USD 0.000660, 95th percentile USD 0.002830 and maximum USD 0.004023. This tests a wider set of parameters at the same spot scale. It does not test market fit. The reference is the closed-form implementation. The payoff integration tests independently check selected cases.
+
+```python
+import numpy as np
+from finos_core import Contract, price
+from finos_core.pde import european_pde
+from backend.workflows import european_grid
+
+errors = []
+for i, (u, v, w, y, z) in enumerate(np.random.default_rng(13012027).random((512, 5))):
+    t, vol = .02 * 250**v, .01 + .99*z
+    args = (100., 100*np.exp(1.4*u-.7), t, -.1+.35*w, .2*y, vol, i % 2 == 0)
+    errors.append(abs(european_pde(*args, **european_grid(vol, t)) - price(Contract(*args))))
+print(np.quantile(errors, [.5, .95, 1.]))
+```
+
+### Confidence intervals and replay
+
+The antithetic normal approximation now omits intervals when variance is zero or the expected number of paying pairs is below 30. For N paths and single-path exercise probability p, the expected count is `(N/2) min(1, 2p)`. This is a screening heuristic. Tail skewness can still cause poor interval coverage. Old experiments remain stored. Replay compares the returned result with the saved JSON and reports any differences.
+
+Run `python -m pytest tests/test_pricing_review.py tests/test_american_pde.py` for zero-carry limits, discounted-payoff integration, parity, mesh stability and sparse-event checks. The integration cases allow USD 0.003 for first-order time stepping and USD 0.0003 for Crank–Nicolson on the specified grids. The separate tree comparisons below check the American exercise constraint.
+
 ## Mathematical and API tests
 
 At the 0.1.1 checkpoint, 46 Python tests passed and 21 QuantLib-dependent cases were skipped. Python core statement coverage was 93%. Coverage excludes the C++ implementation. The exact commands appear in the project README.
@@ -19,7 +79,7 @@ At the 0.1.1 checkpoint, 46 Python tests passed and 21 QuantLib-dependent cases 
 | Heston fit | Recovered five parameters on a noiseless synthetic chain and passed the residual and parameter tolerances |
 | Portfolio and hedge | Offsetting trades cancelled exactly, empirical expected shortfall accounted for fractional tail mass, and the hedge ledger matched cash plus stock less liability |
 
-The Windows run used the [QuantLib cached Heston fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404) provides the independent Heston target used on Windows.
+The [QuantLib cached Heston fixture](https://github.com/lballabio/QuantLib/blob/master/test-suite/hestonmodel.cpp#L404) provides the independent Heston target used on Windows.
 
 ## Browser acceptance
 
@@ -127,7 +187,7 @@ For a short-dated Black–Scholes–Merton call strip with spot $100, maturity 0
 
 Increasing N raises the frequency cutoff and tightens the strike spacing in this comparison. At damping 0.3, halving η and doubling N keeps both the cutoff and strike spacing approximately fixed while doubling the log-strike period. The maximum difference stayed at $0.00001734 in this case. The grid test also rejects a coarser spacing that would have generated a large alias from the in-the-money tail.
 
-For one $100 at-the-money one-year call with 5% rate, 1% yield and 20% volatility, closed form and default FFT both gave $9.826298. Crank–Nicolson at 800 spatial and time intervals gave $9.825923. Antithetic Monte Carlo using one million paths and seed 42 gave $9.832156 with a standard error of $0.010382.
+For one $100 at-the-money one-year call with 5% rate, 1% yield and 20% volatility, closed form and default FFT both gave $9.826298. The original Crank–Nicolson implementation at 800 spatial and time intervals gave $9.825923. The revised solver gave $9.826296 on the same grid. Antithetic Monte Carlo using one million paths and seed 42 gave $9.832156 with a standard error of $0.010382.
 
 On 4,096 equally spaced strikes from $65 to $150, using $100 spot, one year, 3.5% rate, 1.2% yield and Heston parameters `(2, .04, .35, −.65, .05)`, default FFT and 128-node Gauss–Legendre inversion differed by at most $0.00000066. The local Windows medians over five timings after one warm-up, with BLAS and OpenMP capped at one thread, were 3.43 ms for FFT and 26.25 ms for direct quadrature. This dense-grid timing excludes calibration.
 

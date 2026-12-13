@@ -174,3 +174,22 @@ Added executable studies for path-dependent monitoring, SABR and SSVI, model-sen
 Built the source distribution and Windows CPython 3.13 wheel from clean commit `c684f47`. The installed wheel passed the complete portable suite with 279 passes and 21 live QuantLib skips. Windows Application Control blocked loading the compiled extension. The C++ sources and CMake configuration match the previously verified Linux commit `c13e339`, but the current Python package still needs a native Linux run with QuantLib, sanitizer validation and CI. The release files are in `.local/release-artifacts/c684f47`.
 
 The authenticated GitHub account is `Ricoo05`. Its public `finos-core` repository is a separate Java settlement and ledger application. The two repositories have no common commit history. Keep that repository separate and use a distinct destination for the derivatives work after its acceptance checks. No derivatives revision was pushed during this checkpoint.
+
+## 0.1.2 release review
+
+Resumed from `76b3786`. Linux verified the archived `c684f47` build with 300 pytest passes. Two issues emerged in additional cases beyond that suite. A minimum spatial width biased thin-diffusion finite differences, and a zero Monte Carlo sample variance produced a misleading confidence band. The second check is important for positive options with rare payoffs.
+
+- `92e9a69` corrected the grids, withheld unreliable intervals and added result comparison on experiment replay. The source distribution and CPython 3.13 Windows wheel built from the Git archive. The Linux native run passed 316 tests and both CTest configurations.
+- `ac43697` added the workload-dependent mesh, recorded grid dimensions in the API, and added the [240-contract study](validation.md#pricing-release-review). The package sources, CMake and C++ are identical to `92e9a69`. Linux passed all 317 tests with QuantLib required and 92% Python core statement coverage. On Windows the installed portable wheel passed 296 tests with 21 QuantLib skips and 94% Python core statement coverage. All 15 notebooks executed. Edge passed the five viewport checks, rare-event warning, matching experiment replay and JSON export.
+- Registry review found no advisory matches for the 75 npm lockfile packages or the 19 exact Python pins in build settings, constraints, development and research requirements. Python transitive dependency versions outside these pins were outside this check. The Git review checked common secret patterns, local user paths and sensitive filenames. Such scans cannot prove the absence of secrets.
+
+### Remaining work by scope
+
+1. Confirm the Linux browser run, container launch and GitHub CI. Keep the unrelated settlement repository separate.
+2. Complete core workflow gaps including broader calibration controls, sensitivity methods, cancellable background jobs, versioned data import, workstation layouts and portfolio grid functions.
+3. Expand numerical validation and benchmarks to cover additional parameter regimes, peak memory, scaling and deployment constraints.
+4. After primary acceptance, address curve and rate products, currency conversion, credit exposure and other explicitly deferred extensions. Keep optional acceleration separate from the required core.
+
+### Paused checkpoint, 13 December 2026
+
+Application revision `ac43697` and CI configuration `a616ffd` are saved. The reviewed 0.1.2 report and validation notes include the independent 512-contract sample. The Linux validation chat was stopped on request after reporting 317 native passes. Final Linux browser acceptance and the Linux mesh-study log remain unconfirmed. On resume, inspect existing logs under `work/ac43697/logs` in that validation workspace before repeating checks. No GitHub repository was created or pushed. Keep the unrelated settlement project separate.

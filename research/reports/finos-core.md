@@ -2,11 +2,11 @@
 
 ## A High-Performance Framework for Stochastic Derivatives Valuation, Numerical Calibration and Portfolio Risk Analytics
 
-**Research report · Version 0.1.1 · 13 December 2026**
+**Research report · Version 0.1.2 · 13 December 2026**
 
 ### 1. Abstract
 
-FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid. The portable regression checkpoint passed 279 tests, and the workstation reproduced saved research results through its API and browser.
+FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid. The portable regression checkpoint passed 296 tests, and the workstation reproduced saved research results through its API and browser.
 
 ### 2. Introduction
 
@@ -35,7 +35,7 @@ Full-truncation Euler and martingale-corrected quadratic-exponential schemes are
 
 Exact GBM terminal draws eliminate time-discretization error for the European Monte Carlo baseline. Antithetic pairs are independent observations for standard errors. Randomized Sobol experiments use independent scrambles to estimate uncertainty. Carr-Madan FFT pricing is compared with analytical BSM, refined Heston quadrature, and the Merton Poisson series.
 
-Crank-Nicolson uses centered differences after initial implicit half-steps damp error from the payoff kink. The American solver uses backward Euler with policy iteration. Longstaff-Schwartz trains the exercise policy and values it on independent paths, with a control variate on the holdout sample. Barrier and lookback notebooks compare continuous monitoring with explicitly scheduled observations.
+Crank-Nicolson uses a prepaid-forward grid, strike-cell smoothing and implicit initial half-steps. The grid width scales with total volatility. The American solver uses backward Euler with policy iteration. Longstaff-Schwartz trains the exercise policy and values it on independent paths, with a control variate on the holdout sample. Barrier and lookback notebooks compare continuous monitoring with explicitly scheduled observations.
 
 ### 7. Model calibration
 
@@ -69,7 +69,7 @@ The European call uses S = K = 100, T = 1, r = 5%, q = 0 and σ = 20%. Monte Car
 
 Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference within USD 1.87e-11. A fit to noiseless quotes priced three withheld strikes at a new maturity within USD 2.82e-12. The Linux native baseline at commit c13e339 passed 67 tests, one Release CTest, and one ASan/UBSan CTest. Maximum QuantLib differences were USD 2.85e-14 or less for 18 Black prices and USD 8.73e-12 or less for 12 Heston prices.
 
-The later Windows portable checkpoint passed 279 tests and skipped 21 live QuantLib checks. The browser suite exercised five viewport sizes and verified experiment replay and export. The Linux result applies to the recorded baseline revision. Windows Application Control prevented live native checks on the later checkpoint.
+At ac43697, Linux passed all 317 tests with the native engine and QuantLib required. Python core statement coverage was 92%. The same 0.1.2 C++ sources passed Release and ASan/UBSan CTest. Windows passed 296 portable tests with 21 live QuantLib skips. Edge verified five viewport sizes, experiment replay and export.
 
 ### 12. Performance benchmarks
 
@@ -85,7 +85,7 @@ The later Windows portable checkpoint passed 279 tests and skipped 21 live Quant
 
 ![Monte Carlo and PDE convergence](figures/convergence.png)
 
-At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and USD 0.0423 for antithetic sampling. Refining the PDE from 80 to 640 intervals reduced error from USD 0.0379 to 0.000587, with approximately a factor of four per doubling on this fixture.
+At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and USD 0.0423 for antithetic sampling. Refining the PDE from 80 to 640 intervals reduced absolute error from USD 0.000166 to 0.00000108. On the 240 synthetic calls used to select the mesh rule, scaling the grid reduced the largest error from USD 0.1243 to 0.00481. On a separate 512-contract sample the maximum was USD 0.00402.
 
 ### 14. Limitations
 
@@ -95,7 +95,7 @@ The Linux baseline measurements were 25.479 ms with one worker and 12.065 ms wit
 
 ### 15. Future research
 
-Validate calibration and backtests on licensed observed quotes and returns. Extend factor maps to currencies and rate curves. Add independent hedge performance studies across contract, jump, and volatility regimes. The full project acceptance depends on a current Linux native run and verified CI.
+Validate calibration and backtests on licensed observed quotes and returns. Extend factor maps to currencies and rate curves. Add independent hedge performance studies across contract, jump, and volatility regimes. Further validation should measure tail accuracy on additional payoff types and under changes in market regime.
 
 <!-- page -->
 
