@@ -589,4 +589,4 @@ function FFTStrip({p}:{p:FFTComparison}){
 }
 function Methods({p}:{p:Pricing}){
  const precision=(value:number)=>value!==0&&Math.abs(value)<.0001?value.toExponential(4):value;
- return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',precision(p.analytical),'—'],['Monte Carlo · antithetic',precision(p.mc.value),precision(p.mc.value-p.analytical)],['Crank–Nicolson',precision(p.pde),precision(p.pde-p.analytical)]]}/>}
+ return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',precision(p.analytical),'—'],['Monte Carlo · antithetic',precision(p.mc.value),precision(p.mc.value-p.analytical)],['Crank–Nicolson · '+p.pde_grid.n+' × '+p.pde_grid.steps,precision(p.pde),precision(p.pde-p.analytical)]]}/>}

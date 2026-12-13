@@ -77,6 +77,14 @@ def ssvi_surface(quote_set):
     )
 
 
+def european_grid(vol, years):
+    """Limit the log-price step to 0.04 over the workstation input range."""
+    width = vol * np.sqrt(years)
+    radius = 8 * width + .5 * width**2
+    n = max(200, 2 * int(np.ceil(radius / .04)))
+    return dict(n=n, steps=max(150, n//2))
+
+
 def pricing(c):
     args=c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.call
     contract=Contract(*args)
@@ -95,7 +103,9 @@ def pricing(c):
                          low=value-1.96*se if reliable else None, high=value+1.96*se if reliable else None))
     x=np.linspace(c.spot*.65,c.spot*1.35,71)
     curve=[price(Contract(s,*args[1:])) for s in x]
-    return dict(analytical=exact,pde=european_pde(*args),mc=runs[-1],convergence=runs,greeks=greeks(*args),
+    mesh = european_grid(c.vol, c.years)
+    return dict(analytical=exact,pde=european_pde(*args, **mesh),pde_grid=mesh,
+                mc=runs[-1],convergence=runs,greeks=greeks(*args),
                 spots=x.tolist(),curve=curve,payoff=np.maximum((1 if c.call else -1)*(x-c.strike),0).tolist())
 
 def american_pricing(c):

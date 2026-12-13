@@ -69,3 +69,12 @@ def test_sparse_pair_screen_is_per_sample_size():
     assert first["expected_positive_pairs"] < 30 < last["expected_positive_pairs"]
     assert first["low"] is first["high"] is None
     assert last["low"] < last["value"] < last["high"]
+
+
+def test_workstation_resolves_wide_diffusion_without_using_price_as_input():
+    result = run(Run(module="pricing", settings={
+        "strike":150, "years":5, "rate":0, "dividend":0, "vol":1, "paths":1024,
+    }))["result"]
+    assert result["pde_grid"] == {"n":1020, "steps":510}
+    assert abs(result["pde"]-68.01802950427025) < .005
+    assert result["pde"] != result["analytical"]
