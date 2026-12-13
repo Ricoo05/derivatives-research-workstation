@@ -5,7 +5,25 @@ export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
 function Table({headers,rows}:{headers:string[];rows:(string|number)[][]}){return <div className="scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{typeof cell==='number'?num(cell):cell}</td>)}</tr>)}</tbody></table></div>}
-function Curve({p}:{p:Pricing}){const n=p.convergence.map(v=>v.paths);return <Chart data={[line(n,p.convergence.map(v=>v.high),'Upper 95%','#6388ac'),{...line(n,p.convergence.map(v=>v.low),'Lower 95%','#6388ac'),fill:'tonexty',fillcolor:'rgba(90,136,182,.18)'},line(n,n.map(()=>p.analytical),'Analytical','#e3b46f'),line(n,p.convergence.map(v=>v.value),'Monte Carlo','#80bcdf')]} x="Paths" y="Option value · USD" height={210}/>}
+function Curve({p}:{p:Pricing}){
+ const n=p.convergence.map(v=>v.paths);
+ const intervals=p.convergence.flatMap(v=>v.high===null||v.low===null?[]:[{paths:v.paths,high:v.high,low:v.low}]);
+ const x=intervals.map(v=>v.paths);
+ const traces=intervals.length?[
+   {...line(x,intervals.map(v=>v.high),'Upper 95%','#6388ac'),mode:'lines+markers'},
+   {...line(x,intervals.map(v=>v.low),'Lower 95%','#6388ac'),mode:'lines+markers',fill:'tonexty',fillcolor:'rgba(90,136,182,.18)'},
+ ]:[];
+ return <>
+   <Chart data={[...traces,
+     {...line(n,n.map(()=>p.analytical),'Analytical','#e3b46f'),mode:'lines+markers'},
+     {...line(n,p.convergence.map(v=>v.value),'Monte Carlo','#80bcdf'),mode:'lines+markers'},
+   ]} x="Paths" y="Option value · USD" height={210}/>
+   {intervals.length<n.length&&<p role="status" className="interval-note">
+     95% interval withheld {intervals.length?'at some path counts ':''}when fewer than 30 paying pairs are expected or sample variance is zero.
+     {p.mc.low===null&&' A zero estimate does not establish a zero price.'}
+   </p>}
+ </>
+}
 function SurfacePlot({s,select,height=225,x}:{s:Pick<Surface,'strikes'|'tenors'|'vol'>;x?:string;select?:(t:number)=>void;height?:number}){return <Chart data={[{type:'surface',x:s.strikes,y:s.tenors,z:s.vol.map(row=>row.map(v=>v*100)),showscale:false,colorscale:[[0,'#445888'],[.45,'#538ba0'],[.8,'#75b794'],[1,'#c7cb84']],contours:{x:{show:true,color:'#35536b'},y:{show:true,color:'#35536b'}}}]} surface x={x} height={height} onSelect={select?p=>select(p.y):undefined}/>}
 const hist=(x:number[],name:string)=>({type:'histogram',x,name,nbinsx:35,marker:{color:'#69a7aa',line:{color:'#151c24',width:1}}});
 export function Views({bundle}:{bundle:Result}){
@@ -28,7 +46,7 @@ export function Views({bundle}:{bundle:Result}){
        x="Time · years" y={variance?varianceTitle:'Normalized spot'} height={252}/>
    </Panel>
    <Panel title="Volatility surface" tag="Heston"><SurfacePlot s={w.surface}/></Panel>
-   <Panel title="MC convergence" tag="European BSM · 95% CI"><Curve p={w.pricing}/></Panel>
+   <Panel title="MC convergence" tag={w.pricing.mc.low===null?'European BSM · CI unavailable':'European BSM · 95% CI'}><Curve p={w.pricing}/></Panel>
    <details className="workbench-detail">
      <summary>Terminal distribution and valuation</summary>
      <div className="panels">
@@ -39,7 +57,7 @@ export function Views({bundle}:{bundle:Result}){
  </>
  }
  if(mod==='pricing'&&'exercise_style' in d&&d.exercise_style==='american') return <AmericanValuation p={d}/>;
- if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag="95% interval"><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
+ if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag={p.mc.low===null?'CI unavailable':'95% interval'}><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
  if(mod==='surface'&&'model' in d&&d.model==='SSVI')return <SSVIView fit={d}/>;
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
@@ -569,4 +587,6 @@ function FFTStrip({p}:{p:FFTComparison}){
    </Panel>
  </>
 }
-function Methods({p}:{p:Pricing}){return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',p.analytical,'—'],['Monte Carlo · antithetic',p.mc.value,p.mc.value-p.analytical],['Crank–Nicolson',p.pde,p.pde-p.analytical]]}/>}
+function Methods({p}:{p:Pricing}){
+ const precision=(value:number)=>value!==0&&Math.abs(value)<.0001?value.toExponential(4):value;
+ return <Table headers={['Pricing method','Value (USD)','Δ vs analytical']} rows={[[ 'Black–Scholes–Merton',precision(p.analytical),'—'],['Monte Carlo · antithetic',precision(p.mc.value),precision(p.mc.value-p.analytical)],['Crank–Nicolson',precision(p.pde),precision(p.pde-p.analytical)]]}/>}

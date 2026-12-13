@@ -68,6 +68,7 @@ def accept(page, url, screenshots):
     with page.expect_response("**/api/run") as replay_qem:
         page.locator(".entry").filter(has_text=qem_id[:8]).get_by_role("button", name="Reload and reproduce").click()
     assert replay_qem.value.json()["result"] == simulation
+    expect(page.get_by_text("Numerical output matches", exact=False)).to_be_visible()
     expect(page.get_by_role("combobox", name="Heston scheme")).to_have_value("qe_m")
     with page.expect_download() as downloaded_qem:
         page.get_by_role("button", name="Export result").click()
@@ -260,12 +261,20 @@ def accept(page, url, screenshots):
     assert abs(estimate["high"] - estimate["low"] - 3.92*estimate["se"]) < 1e-10
     assert abs(estimate["value"] - initial["analytical"]) < 5*estimate["se"]
     assert abs(initial["pde"] - initial["analytical"]) < .01
+    page.get_by_label("Strike (USD)").fill("500")
+    with page.expect_response("**/api/run") as rare:
+        page.get_by_role("button", name="Run calculation").click()
+    rare_result = rare.value.json()["result"]
+    assert rare_result["analytical"] > 0 and rare_result["mc"]["low"] is None
+    expect(page.get_by_text("95% interval withheld", exact=False)).to_be_visible()
+    expect(page.get_by_text(f'{rare_result["analytical"]:.4e}'.replace("e-0", "e-"), exact=True).first).to_be_visible()
     page.get_by_label("Strike (USD)").fill("105")
     with page.expect_response("**/api/run") as changed:
         page.get_by_role("button", name="Run calculation").click()
     new = changed.value.json()
     assert new["result"]["analytical"] < initial["analytical"]
     expect(page.get_by_text(f'{new["result"]["analytical"]:.4f}', exact=True)).to_be_visible()
+    expect(page.get_by_text("95% interval withheld", exact=False)).to_be_hidden()
     capture(page, screenshots / "pricing.png")
 
     assert "fft" not in new["result"]

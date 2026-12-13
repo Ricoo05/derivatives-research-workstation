@@ -10,7 +10,7 @@ from .schemas import Run
 from .workflows import snapshot,execute
 
 ROOT=Path(__file__).resolve().parents[1]
-app=FastAPI(title="FINOS Core research workstation",version="0.1.1")
+app=FastAPI(title="FINOS Core research workstation",version="0.1.2")
 def db():
     path=Path(os.environ.get("FINOS_DB",ROOT/".local"/"experiments.db"))
     path.parent.mkdir(exist_ok=True,parents=True)

@@ -124,7 +124,7 @@ export interface MultiAssetRiskResult {
 }
 export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
-export interface Estimate {paths:number;value:number;se:number;low:number;high:number}
+export interface Estimate {paths:number;value:number;se:number;expected_positive_pairs:number;low:number|null;high:number|null}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
 export interface AmericanPricing {
  exercise_style:'american';

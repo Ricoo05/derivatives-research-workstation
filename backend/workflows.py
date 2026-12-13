@@ -2,6 +2,7 @@ from dataclasses import asdict
 from functools import lru_cache
 
 import numpy as np
+from scipy.special import ndtr
 from finos_core import Contract,price,monte_carlo
 from finos_core.analytics import greeks
 from finos_core.backtesting import portfolio_backtest
@@ -80,10 +81,18 @@ def pricing(c):
     args=c.spot,c.strike,c.years,c.rate,c.dividend,c.vol,c.call
     contract=Contract(*args)
     exact=price(contract)
+    # One independent observation is the mean of the +Z and -Z payoffs.
+    # For an OTM option the two exercise events are disjoint.
+    width = c.vol * np.sqrt(c.years)
+    d2 = (np.log(c.spot/c.strike) + (c.rate-c.dividend)*c.years)/width - width/2
+    hit_probability = min(1., 2 * ndtr(d2 if c.call else -d2))
     runs=[]
     for n in sorted({1024, max(1024,c.paths//16//2*2), max(1024,c.paths//4//2*2),c.paths}):
         value,se=monte_carlo(contract,n,c.seed,True,4)
-        runs.append(dict(paths=n,value=value,se=se,low=value-1.96*se,high=value+1.96*se))
+        expected_hits = float(n/2 * hit_probability)
+        reliable = expected_hits >= 30 and se > 0
+        runs.append(dict(paths=n, value=value, se=se, expected_positive_pairs=expected_hits,
+                         low=value-1.96*se if reliable else None, high=value+1.96*se if reliable else None))
     x=np.linspace(c.spot*.65,c.spot*1.35,71)
     curve=[price(Contract(s,*args[1:])) for s in x]
     return dict(analytical=exact,pde=european_pde(*args),mc=runs[-1],convergence=runs,greeks=greeks(*args),

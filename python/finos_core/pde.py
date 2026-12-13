@@ -8,7 +8,20 @@ from . import Contract, price
 
 
 def european_pde(s, k, t, r, q, v, call=True, n=200, steps=150, method="cn"):
-    return _pde(s, k, t, r, q, v, call, n, steps, method, american=False)
+    """Solve on a prepaid-forward grid, adding intrinsic by parity for ITM prices.
+
+    The discounted terminal underlying has the same distribution as the
+    endpoint of a driftless GBM started at s exp(-qt). Discount k by exp(-rt).
+    """
+    if not np.isfinite([s, k, t, r, q, v]).all() or min(s, k) <= 0 or min(t, v) < 0:
+        raise ValueError("Require finite inputs, positive spot and strike, and nonnegative maturity and volatility")
+    with np.errstate(over="raise", invalid="raise"):
+        a, b = s * np.exp(-q*t), k * np.exp(-r*t)
+    if min(a, b) <= 0:
+        raise ValueError("Discounted inputs outside representable range")
+    intrinsic = max(0., a-b if call else b-a)
+    extrinsic = _pde(a, b, t, 0., 0., v, a <= b, n, steps, method, american=False)
+    return float(intrinsic + extrinsic)
 
 
 def american_pde(s, k, t, r, q, v, call=True, n=400, steps=400):
@@ -65,6 +78,8 @@ def _pde(s, k, t, r, q, v, call, n, steps, method, american):
         raise ValueError("Spatial and time interval counts must be integers") from exc
     if min(n, steps) < 2 or n % 2:
         raise ValueError("Require at least two intervals in each dimension and an even spatial grid")
+    if method not in ("explicit", "implicit", "cn"):
+        raise ValueError("Unknown finite-difference method")
     weight = {"explicit": 0., "implicit": 1., "cn": .5}[method]
     sign = 1 if call else -1
     if not t:
@@ -78,19 +93,37 @@ def _pde(s, k, t, r, q, v, call, n, steps, method, american):
         return price(Contract(s, k, t, r, q, v, call))
 
     drift = r - q - .5 * v * v
-    radius = max(1., abs(np.log(k) - np.log(s)) + abs(drift) * t + 8 * v * np.sqrt(t))
+    radius = abs(drift) * t + 8 * v * np.sqrt(t)
+    if american:
+        radius += abs(np.log(k) - np.log(s))
+    if radius / n <= np.finfo(float).eps:
+        raise ValueError("Grid spacing is below floating-point resolution")
     log_spot = np.log(s)
     if log_spot + radius >= np.log(np.finfo(float).max) or log_spot - radius <= np.log(np.finfo(float).tiny):
         raise ValueError("Spatial domain exceeds the representable log-spot grid")
-    spots = np.exp(log_spot + np.linspace(-radius, radius, n + 1))
+    offsets = np.linspace(-radius, radius, n + 1)
+    spots = np.exp(log_spot + offsets) if american or radius > 700 else s * np.exp(offsets)
     spots[n // 2] = s
     u = np.maximum(sign * (spots - k), 0.)
+    h = 2 * radius / n
+    if not american:
+        # Average the kink's linear part inside the one cell containing it.
+        # This removes the leading oscillation as the strike moves between nodes.
+        log_strike = np.log(k) - np.log(s)
+        j = int(np.argmin(np.abs(offsets - log_strike)))
+        if 0 < j < n:
+            distance = abs(offsets[j] - log_strike)
+            u[j] += k * max(h / 2 - distance, 0.)**2 / (2 * h)
     payoff = u[1:-1].copy() if american else None
     ends = spots[[0, -1]]
-    h = 2 * radius / n
     a = .5 * (v * v / h**2 - drift / h)
     b = -v * v / h**2 - r
     c = .5 * (v * v / h**2 + drift / h)
+    if not american:
+        # Preserve both constants and exp(x) on the log grid. The ratio of
+        # up/down rates is exp(-h), with the same second moment as above.
+        a = -b / (1 + np.exp(-h))
+        c = a * np.exp(-h)
     if min(a, c) < 0:
         raise ValueError("Refine spatial mesh for drift-dominated coefficients")
     dt = t / steps

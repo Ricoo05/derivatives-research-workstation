@@ -80,7 +80,7 @@ def test_coupled_exercise_constraint():
 
 def test_grid_rejections():
     with pytest.raises(ValueError, match="drift-dominated"):
-        american_pde(100, 100, 1, .1, 0, .01)
+        american_pde(100, 100, 1, .1, 0, .01, n=100)
     with pytest.raises(ValueError, match="time grid"):
         american_pde(100, 100, 1, -2, -2, .2, steps=2)
     with pytest.raises(ValueError, match="integers"):

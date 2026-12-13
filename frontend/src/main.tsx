@@ -99,10 +99,22 @@ function App(){
  const [history,setHistory]=useState<{id:string;module:Module;created:string}[]>([]);
  const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
  const serial=useRef(0);
+ const replay=useRef<Result|null>(null);
  const modulePage=page in names;
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
- async function compute(p:Module,s:Settings){const id=++serial.current;setBusy(true);setError('');setNotice('');
- try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current){setBundle(b);setSettings(current=>current===s?b.spec.settings:current)}}
+ async function compute(p:Module,s:Settings){
+ const saved=replay.current;
+ replay.current=null;
+ const id=++serial.current;setBusy(true);setError('');setNotice('');
+ try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current){
+   setBundle(b);
+   setSettings(current=>current===s?b.spec.settings:current);
+   if(saved){
+     const same=JSON.stringify(saved.result)===JSON.stringify(b.result);
+     setNotice('Replay · saved '+saved.version+' · current '+b.version+
+       (same?' · Numerical output matches':' · Output differs from the saved run. The original remains stored.'));
+   }
+ }}
  catch(e){if(id===serial.current)setError(String(e))}
  finally{if(id===serial.current)setBusy(false)}}
  useEffect(()=>{api<{settings:Settings}>('snapshot').then(d=>setSettings(d.settings)).catch(e=>{setError(String(e));setBusy(false)})},[]);
@@ -135,7 +147,17 @@ function App(){
  const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
  function nav(p:Page){setPage(p);setPalette(false);setQuery('')}
  async function save(){if(!current)return;try{const v=await api<{id:string}>('experiments',current.spec);setNotice('Saved experiment '+v.id.slice(0,8))}catch(e){setError(String(e))}}
- async function restore(id:string){try{const b=await api<Result>('experiments/'+id);setSettings(b.spec.settings);setBundle(b);nav(b.spec.module)}catch(e){setError(String(e))}}
+ async function restore(uid:string){
+   const id=++serial.current;
+   try{
+     const saved=await api<Result>('experiments/'+uid);
+     if(id!==serial.current)return;
+     replay.current=saved;
+     setSettings(saved.spec.settings);
+     setBundle(undefined);
+     nav(saved.spec.module);
+   }catch(e){if(id===serial.current)setError(String(e))}
+ }
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
