@@ -11,7 +11,9 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
-from .extensions import CreditRequest, CurveRequest, FXRequest, credit_analytics, curve_analytics, fx_analytics
+from .extensions import (CreditRequest, CurveRequest, ExposureRequest, FXRequest, MultiCurveRequest, ScheduleRequest,
+                         SmileRequest, credit_analytics, curve_analytics, exposure_analytics, fx_analytics,
+                         multicurve_analytics, schedule_analytics, smile_analytics)
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
 from .market_data import (ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot,
                           parquet_available, snapshot_to_parquet, store_snapshot)
@@ -72,6 +74,15 @@ def model_catalog():
             {"name": "fx", "endpoint": "/api/fx/options",
              "conventions": ["spot", "forward", "premium_adjusted_spot", "premium_adjusted_forward"]},
             {"name": "credit", "endpoint": "/api/credit/cds", "analytics": ["hazard_bootstrap", "cds", "cva"]},
+            {"name": "schedule", "endpoint": "/api/rates/schedule",
+             "calendars": ["weekends", "us_settlement", "target"],
+             "conventions": ["following", "modified_following", "preceding", "modified_preceding", "unadjusted"],
+             "day_counts": ["act360", "act365f", "thirty360", "thirty_e_360", "act_act_isda"]},
+            {"name": "multicurve", "endpoint": "/api/rates/multicurve",
+             "instruments": ["ois", "deposit", "fra", "swap"]},
+            {"name": "fx_smile", "endpoint": "/api/fx/smile", "strangles": ["smile", "market"]},
+            {"name": "exposure", "endpoint": "/api/credit/exposure", "products": ["fx_forward", "payer_swap"],
+             "analytics": ["ee", "pfe", "epe", "effective_epe", "wrong_way_cva"]},
         ],
     }
 
@@ -95,6 +106,30 @@ def rates_curve(spec: CurveRequest):
 def fx_options(spec: FXRequest):
     """Garman-Kohlhagen price, delta conventions, strikes from delta and ATM strikes."""
     return analytics_or_422(fx_analytics, spec)
+
+
+@app.post("/api/rates/schedule")
+def rates_schedule(spec: ScheduleRequest):
+    """Dated schedule with business-day adjustment and accrual fractions."""
+    return analytics_or_422(schedule_analytics, spec)
+
+
+@app.post("/api/rates/multicurve")
+def rates_multicurve(spec: MultiCurveRequest):
+    """OIS discount curve and 3M projection curve with dual-curve swap valuation."""
+    return analytics_or_422(multicurve_analytics, spec)
+
+
+@app.post("/api/fx/smile")
+def fx_smile(spec: SmileRequest):
+    """Vanna-volga smile from ATM, 25-delta risk reversal and butterfly."""
+    return analytics_or_422(smile_analytics, spec)
+
+
+@app.post("/api/credit/exposure")
+def credit_exposure(spec: ExposureRequest):
+    """Monte Carlo exposure profile with independent and wrong-way CVA."""
+    return analytics_or_422(exposure_analytics, spec)
 
 
 @app.post("/api/credit/cds")
