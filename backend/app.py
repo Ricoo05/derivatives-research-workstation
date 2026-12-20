@@ -6,13 +6,14 @@ from pathlib import Path
 from time import perf_counter
 from typing import get_args
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
-from .market_data import ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot, store_snapshot
+from .market_data import (ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot,
+                          parquet_available, snapshot_to_parquet, store_snapshot)
 from .schemas import FFTSettings, HestonCalibrationSettings, Module, Run, Settings
 from .workflows import snapshot,execute
 
@@ -142,6 +143,18 @@ def market_catalog():
 @app.get("/api/market-snapshots/{uid}")
 def market_snapshot(uid: str):
     return load_market_or_404(uid)
+
+
+@app.get("/api/market-snapshots/{uid}/parquet", response_class=Response, responses={
+    200: {"content": {"application/vnd.apache.parquet": {}}},
+    501: {"description": "The optional pyarrow dependency is not installed"}})
+def market_snapshot_parquet(uid: str):
+    """Export a stored chain as long-format Parquet with provenance in the schema metadata."""
+    snapshot = load_market_or_404(uid)
+    if not parquet_available():
+        raise HTTPException(501, "Parquet export needs the optional pyarrow dependency: pip install .[parquet]")
+    return Response(snapshot_to_parquet(snapshot), media_type="application/vnd.apache.parquet",
+                    headers={"Content-Disposition": f'attachment; filename="{uid}.parquet"'})
 
 
 def job_or_404(job: JobView | None):

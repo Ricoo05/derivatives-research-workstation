@@ -112,3 +112,60 @@ def list_snapshots(path):
         rows = connection.execute("SELECT payload FROM market_snapshots ORDER BY rowid DESC LIMIT 100").fetchall()
     return [{key: value for key, value in json.loads(row[0]).items() if key not in ("chain", "settings")}
             for row in rows]
+
+
+PARQUET_METADATA = ("id", "schema_version", "symbol", "provenance", "source", "as_of", "currency")
+
+
+def parquet_available():
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def snapshot_to_parquet(snapshot):
+    """Write a stored snapshot as long-format Parquet with its provenance in the schema metadata."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    chain = snapshot["chain"]
+    rows = [(t, k, p) for t, row in zip(chain["tenors"], chain["prices"]) for k, p in zip(chain["strikes"], row)]
+    columns = list(zip(*rows))
+    metadata = {f"finos.{key}": json.dumps(snapshot[key]) for key in PARQUET_METADATA}
+    metadata["finos.settings"] = json.dumps(snapshot["settings"], sort_keys=True)
+    table = pa.table({name: pa.array(values, pa.float64()) for name, values in zip(FIELDS, columns)})
+    table = table.replace_schema_metadata(metadata)
+    sink = io.BytesIO()
+    pq.write_table(table, sink, compression="zstd")
+    return sink.getvalue()
+
+
+def snapshot_from_parquet(data):
+    """Rebuild a snapshot from Parquet, revalidating every quote and checking the content ID."""
+    import pyarrow.parquet as pq
+
+    try:
+        table = pq.read_table(io.BytesIO(data))
+    except Exception as exc:  # pyarrow raises several unrelated exception types for corrupt input
+        raise ValueError("Unreadable Parquet file") from exc
+    if table.column_names != list(FIELDS):
+        raise ValueError("Expected Parquet columns: years,strike,call_price")
+    raw = {key.decode(): value.decode() for key, value in (table.schema.metadata or {}).items()}
+    try:
+        meta = {key: json.loads(raw[f"finos.{key}"]) for key in PARQUET_METADATA}
+        settings = json.loads(raw["finos.settings"])
+    except (KeyError, json.JSONDecodeError) as exc:
+        raise ValueError("Parquet file lacks FINOS snapshot metadata") from exc
+    if meta["schema_version"] != 1:
+        raise ValueError("Unsupported snapshot schema version")
+    if table.num_rows > MAX_QUOTES:
+        raise ValueError(f"An option chain may contain at most {MAX_QUOTES} quotes")
+    data_rows = zip(*(table.column(name).to_pylist() for name in FIELDS))
+    body = "\n".join([",".join(FIELDS)] + [",".join(repr(float(x)) for x in row) for row in data_rows])
+    rebuilt = build_snapshot(ChainImport(symbol=meta["symbol"], source=meta["source"], as_of=meta["as_of"],
+                                         currency=meta["currency"], csv=body, **settings))
+    if rebuilt["id"] != meta["id"]:
+        raise ValueError("Parquet contents do not match the snapshot ID in its metadata")
+    return rebuilt
