@@ -115,10 +115,15 @@ def greeks(s,k,t,r,q,v,call=True):
     delta=sign*dq*ndtr(sign*d1)
     gamma=dq*density/(s*w)
     vega=s*dq*density*sqrt(t)
+    drift=(2*(r-q)*t-d2*w)/(2*t*w)
     return dict(delta=delta,gamma=gamma,vega=vega,
                 theta=-s*dq*density*v/(2*sqrt(t))+q*s*delta-sign*r*k*dr*ndtr(sign*d2),
                 rho=sign*k*t*dr*ndtr(sign*d2),vanna=-dq*density*d2/v,
-                volga=vega*d1*d2/v,speed=-gamma*(1+d1/w)/s)
+                volga=vega*d1*d2/v,speed=-gamma*(1+d1/w)/s,
+                # Calendar-time decay, like theta: minus the derivative in maturity.
+                charm=sign*q*dq*ndtr(sign*d1)-dq*density*drift,
+                color=gamma*(q+1/(2*t)+d1*drift),
+                zomma=gamma*(d1*d2-1)/v)
 
 def forward(s,k,t,r,q):
     return s*exp(-q*t)-k*exp(-r*t)
