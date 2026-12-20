@@ -179,8 +179,9 @@ function App(){
  cleanupInFlight(true);
  const id=++serial.current;setBusy(true);setError('');setNotice('');
  const marketId=p==='calibration'&&!s.sabr_calibration?(snapshotOverride!==undefined?snapshotOverride:selectedSnapshotId):null;
- const runBody={module:p,settings:s,...(marketId?{market_snapshot_id:marketId}:{})};
- const useJob=!saved&&shouldUseJob(p,s);
+ const effectiveSettings=p==='pricing'&&s.exercise_style==='american'&&s.mc_sensitivities?{...s,mc_sensitivities:null}:s;
+ const runBody={module:p,settings:effectiveSettings,...(marketId?{market_snapshot_id:marketId}:{})};
+ const useJob=!saved&&shouldUseJob(p,effectiveSettings);
  if(useJob){
   const controller=new AbortController();
   syncAbort.current=controller;
@@ -384,7 +385,7 @@ function App(){
      syncAbort.current=null;
      replay.current=saved;
      setSelectedSnapshotId(saved.spec.market_snapshot_id??null);
-     setSettings(saved.spec.settings);
+     setSettings(saved.spec.settings.exercise_style==='american'&&saved.spec.settings.mc_sensitivities?{...saved.spec.settings,mc_sensitivities:null}:saved.spec.settings);
      setBundle(undefined);
      nav(saved.spec.module);
    }catch(e){if(!controller.signal.aborted&&id===serial.current)setError(String(e))}
@@ -399,11 +400,16 @@ function App(){
  const ratesCatalog=models?.extensions?.find(item=>item.name==='rates');
  const fxCatalog=models?.extensions?.find(item=>item.name==='fx');
  const creditCatalog=models?.extensions?.find(item=>item.name==='credit');
- const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
+ const activeExtNames=models?.extensions?new Set<string>(models.extensions.map(e=>e.name)):null;
+ const visiblePages=pageKeys.filter(p=>!activeExtNames||(p!=='rates'&&p!=='fx'&&p!=='credit')||activeExtNames.has(p));
+ const extMeta=page==='rates'?{label:'Rates & fixed income',endpoint:ratesCatalog?.endpoint??'/api/rates/curve'}
+  :page==='fx'?{label:'FX options & deltas',endpoint:fxCatalog?.endpoint??'/api/fx/options'}
+  :page==='credit'?{label:'Credit & CVA',endpoint:creditCatalog?.endpoint??'/api/credit/cds'}:null;
+ const groups=visiblePages.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
- <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
+ <div className="shell"><nav aria-label="Workspaces">{visiblePages.map(p=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[pageKeys.indexOf(p)]}</button>)}</nav>
  <main id="main-workspace" tabIndex={-1}><div className="title"><h1>{titles[page]}</h1>{inspectorPage&&<button aria-expanded={inspector} onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
- <div className="metadata"><span className="dot"/> {provenanceLabel} <span>·</span> {displaySnapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>}</div>
+ <div className="metadata"><span className="dot"/> {extMeta?extMeta.label:provenanceLabel} <span>·</span> {extMeta?extMeta.endpoint:displaySnapshotId}{!extMeta&&(snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>)}</div>
  {error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}
  {page==='rates'&&<ErrorBoundary onReset={()=>setPage('workbench')}><RatesView
   inspector={inspector}
@@ -479,7 +485,10 @@ function App(){
      <option value="qe_m">QE-M</option>
    </select>
  </label>}
- {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}>{exerciseStyles.map(style=><option key={style} value={style}>{style==='american'?'American':'European'}</option>)}</select></label>}
+ {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>{
+   const style=e.target.value==='american'?'american':'european';
+   setSettings(current=>current?{...current,exercise_style:style,...(style==='american'?{mc_sensitivities:null}:{})}:current);
+ }}>{exerciseStyles.map(style=><option key={style} value={style}>{style==='american'?'American':'European'}</option>)}</select></label>}
  {['workbench','pricing','hedging','basket','asian','barrier','lookback'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'||page==='lookback'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>{
    const call=e.target.value==='Call';
    setSettings(current=>{

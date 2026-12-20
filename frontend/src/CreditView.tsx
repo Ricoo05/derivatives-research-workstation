@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Chart,line} from './Chart';
 import {DataGrid,type GridColumn} from './DataGrid';
 import {Panel} from './views';
+import {MathSpecPanel,creditMathSpec} from './MathPanel';
 import {api,num,type CreditRequest,type CreditResult,type ExposureProfile,type RatesFrequency,type SpreadQuote} from './types';
 
 interface SpreadRow extends SpreadQuote{
@@ -28,13 +29,30 @@ const defaultExposureCsv=`years,expected_exposure
 const frequencies:RatesFrequency[]=[1,2,4,12];
 
 function parseExposureCsv(raw:string):ExposureProfile{
- const lines=raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+ const rows=raw.split(/\r?\n/)
+  .map((line,idx)=>({lineNum:idx+1,text:line.trim()}))
+  .filter(row=>row.text.length>0);
+ if(rows.length<2){
+  throw Error('Exposure profile requires at least two time points.');
+ }
+ const candidateDelims=[',','\t',';'] as const;
+ const detected=candidateDelims.filter(d=>rows[0].text.includes(d));
+ if(detected.length!==1){
+  throw Error(`Exposure line ${rows[0].lineNum} must use a single delimiter (comma, tab, or semicolon).`);
+ }
+ const delimiter=detected[0];
+ const delimName=delimiter==='\t'?'tab':delimiter;
  const times:number[]=[];
  const expected_exposure:number[]=[];
- for(let i=0;i<lines.length;i++){
-  const parts=lines[i].split(/[,\t;]+/).map(s=>s.trim());
-  if(parts.length<2){
-   throw Error(`Exposure line ${i+1} must contain "years,expected_exposure"`);
+ for(let i=0;i<rows.length;i++){
+  const{lineNum,text}=rows[i];
+  const otherDelims=candidateDelims.filter(d=>d!==delimiter&&text.includes(d));
+  if(otherDelims.length>0){
+   throw Error(`Exposure line ${lineNum} mixes delimiters or decimal commas; use "${delimName}" consistently with dot decimals.`);
+  }
+  const parts=text.split(delimiter).map(s=>s.trim());
+  if(parts.length!==2||parts[0]===''||parts[1]===''){
+   throw Error(`Exposure line ${lineNum} must contain exactly two "${delimName}"-separated fields.`);
   }
   const t=Number(parts[0]);
   const ee=Number(parts[1]);
@@ -42,7 +60,16 @@ function parseExposureCsv(raw:string):ExposureProfile{
    continue; // header row
   }
   if(!Number.isFinite(t)||!Number.isFinite(ee)){
-   throw Error(`Non-numeric exposure value at line ${i+1}`);
+   throw Error(`Exposure line ${lineNum}: expected numeric years and expected_exposure.`);
+  }
+  if(t<0){
+   throw Error(`Exposure line ${lineNum}: years must be nonnegative (${t}).`);
+  }
+  if(times.length>0&&t<=times[times.length-1]){
+   throw Error(`Exposure line ${lineNum}: years (${t}) must be strictly increasing above ${times[times.length-1]}.`);
+  }
+  if(ee<0){
+   throw Error(`Exposure line ${lineNum}: expected_exposure must be nonnegative (${ee}).`);
   }
   times.push(t);
   expected_exposure.push(ee);
@@ -93,6 +120,7 @@ export function CreditView({
    try{
     exposure=parseExposureCsv(exposureCsv);
    }catch(err){
+    setResult(null);
     onError(err instanceof Error?err.message:String(err));
     return;
    }
@@ -112,6 +140,7 @@ export function CreditView({
    setResult(res);
   }catch(err){
    if(!controller.signal.aborted){
+    setResult(null);
     onError(err instanceof Error?err.message:String(err));
    }
   }finally{
@@ -265,6 +294,7 @@ export function CreditView({
       <p className="ext-note">{result.limitations}</p>
      </Panel>
     </>}
+    <MathSpecPanel spec={creditMathSpec}/>
    </div>
   </article>
 

@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Chart,line} from './Chart';
 import {Panel} from './views';
+import {MathSpecPanel,fxMathSpec} from './MathPanel';
 import {api,num,type FXConvention,type FXRequest,type FXResult} from './types';
 
 const conventionLabels:Record<FXConvention,string>={
@@ -86,6 +87,8 @@ export function FXView({
    });
   }catch(err){
    if(!controller.signal.aborted){
+    setResult(null);
+    setCurve(null);
     onError(err instanceof Error?err.message:String(err));
    }
   }finally{
@@ -187,6 +190,7 @@ export function FXView({
      </Panel>
     </>}
     {!result&&<p role="status">{running?'Computing FX analytics…':'No FX result available.'}</p>}
+    <MathSpecPanel spec={fxMathSpec}/>
    </div>
   </article>
 

@@ -3,7 +3,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import type {Module,Settings} from './types';
 
-interface MathSpec{
+export interface MathSpec{
  title:string;
  methodTag:string;
  equations:string[];
@@ -377,9 +377,76 @@ function getMathSpec(module:Module,settings:Settings):MathSpec{
  };
 }
 
-export function MathPanel({module,settings}:{module:Module;settings:Settings}){
+export const ratesMathSpec:MathSpec={
+ title:'Single-Curve Interest Rate Bootstrapping, Bonds, Swaps & Caps',
+ methodTag:'Linear log-discount · Black-76 & Bachelier',
+ equations:[
+  'P(t) = \\exp\\!\\left(-t\\,z(t)\\right),\\qquad S_{\\text{par}} = \\frac{1 - P(T_N)}{\\sum_{i=1}^N \\tau_i P(T_i)}',
+  'C_{\\text{Black}}(F_i, K) = N\\tau_i P(T_i)\\!\\left[F_i\\Phi(d_1) - K\\Phi(d_2)\\right],\\qquad C_{\\text{Normal}}(F_i, K) = N\\tau_i P(T_i)\\sigma_N\\sqrt{T_{i-1}}\\!\\left[d_N\\Phi(d_N) + \\phi(d_N)\\right]',
+ ],
+ assumptions:[
+  'Single curve for both discounting and forward projection.',
+  'Linear interpolation on log discount factors ln P(t) with flat forward extrapolation past the last pillar; the curve chart plots continuously compounded zero rates and simply compounded forwards over grid.forward_tenor years.',
+  'No holiday calendars, business-day adjustments, IMM dates, or day-count conventions beyond supplied year fractions.',
+ ],
+ parameters:[
+  {symbol:'P(t)',meaning:'Zero-coupon discount factor at year fraction t'},
+  {symbol:'F_i = \\frac{P(T_{i-1})/P(T_i) - 1}{\\tau_i}',meaning:'Simply compounded forward rate over accrual interval [T_{i-1}, T_i]'},
+  {symbol:'\\text{KR-DV01}_j',meaning:'Quote-bumped 1 bp re-bootstrapped dollar sensitivity per curve pillar'},
+ ],
+ numericalMethod:'Sequential deposit discount extraction followed by Brent par-swap root solving on remaining curve pillars; key-rate DV01 re-bootstraps the curve after bumping each quote by 1 bp.',
+ boundaryConditions:'Black-76 requires strictly positive forwards and strikes; Normal (Bachelier) caplets support zero and negative rates.',
+ limitations:['No multi-curve discounting, convexity adjustment, or volatility cube; research implementation unsuitable for trade booking.'],
+ references:['Black (1976); Bachelier (1900); QuantLib blackFormula / bachelierBlackFormula conventions.'],
+ validationStatus:'Verified: quotes reprice to 1e-12; bond yields round-trip to 1e-12; cap-floor parity to 1e-14; Black/Bachelier agree with QuantLib to 1e-14.',
+};
+
+export const fxMathSpec:MathSpec={
+ title:'Garman–Kohlhagen FX Options & Market Delta Conventions',
+ methodTag:'CIP forward · Four market deltas · Brent inversion',
+ equations:[
+  'F = S_0 e^{(r_d - r_f)T},\\qquad C_{\\text{GK}} = e^{-r_f T} S_0\\Phi(d_1) - e^{-r_d T} K\\Phi(d_2)',
+  '\\Delta_{\\text{fwd}} = \\omega\\Phi(\\omega d_1),\\quad \\Delta_{\\text{spot}} = e^{-r_f T}\\Delta_{\\text{fwd}},\\quad \\Delta_{\\text{PA-fwd}} = \\omega\\frac{K}{F}\\Phi(\\omega d_2),\\quad K_{\\text{DNS}}^{\\pm} = F\\exp\\!\\left(\\pm\\tfrac{1}{2}\\sigma^2 T\\right)',
+ ],
+ assumptions:[
+  'Flat domestic rate r_d, foreign rate r_f, and constant FX volatility σ over maturity T; ω = +1 for calls and −1 for puts.',
+  'Option prices are quoted in domestic currency per unit of foreign notional; premium-adjusted deltas subtract foreign-currency option premium.',
+ ],
+ parameters:[
+  {symbol:'d_{1,2}',meaning:'Garman–Kohlhagen standardized moneyness with drift (r_d − r_f ± ½σ²)T'},
+  {symbol:'K_{\\text{DNS}} / K_{\\text{PA-DNS}}',meaning:'Delta-neutral straddle strike F·exp(+½σ²T) vs premium-adjusted F·exp(−½σ²T)'},
+ ],
+ numericalMethod:'Closed-form Garman–Kohlhagen pricing and deltas; analytic log-normal inversion for unadjusted spot/forward deltas and Brent root finding above the delta maximum for premium-adjusted calls.',
+ boundaryConditions:'Premium-adjusted call delta is non-monotone in strike; when a target 25Δ or 10Δ cannot be attained, no number is invented and an explicit reason is returned.',
+ limitations:['Flat volatility; no smile construction from risk reversals and butterflies; not suitable for trade booking.'],
+ references:['Garman & Kohlhagen (1983); Reiswich & Wystup (2010), FX Volatility Smile Construction.'],
+ validationStatus:'Verified: all four delta conventions agree with QuantLib BlackDeltaCalculator to 1e-12 in delta and 1e-9 relative in strike.',
+};
+
+export const creditMathSpec:MathSpec={
+ title:'Reduced-Form Credit: Hazard Bootstrapping, CDS & Unilateral CVA',
+ methodTag:'Piecewise-constant λ(t) · Exact segment integration',
+ equations:[
+  'Q(t) = \\exp\\!\\left(-\\int_0^t \\lambda(s)\\,ds\\right),\\qquad V_{\\text{prot}} = (1-R)\\sum_j \\int_{a_j}^{b_j} P(t)Q(t)\\lambda(t)\\,dt',
+  '\\text{CVA} = (1-R)\\int_0^T P(t)\\,\\text{EE}(t)\\,(-dQ(t)) \\approx (1-R)\\sum_k \\overline{\\text{EE}}_k \\int_{t_{k-1}}^{t_k} P(t)Q(t)\\lambda(t)\\,dt',
+ ],
+ assumptions:[
+  'Piecewise-constant default intensity λ(t), fixed recovery R ∈ [0, 1), and default independent of interest rates.',
+  'Unilateral CVA assumes interval-average expected positive exposure and independence between default and exposure (no wrong-way risk, no collateral or netting sets).',
+ ],
+ parameters:[
+  {symbol:'\\lambda_k',meaning:'Bootstrapped default intensity on segment (t_{k-1}, t_k]'},
+  {symbol:'\\text{EE}(t)',meaning:'User-supplied expected positive exposure profile by year fraction'},
+ ],
+ numericalMethod:'Exact exponential segment integration across combined discount, payment, and hazard knots (with small-exponent Taylor series), Brent bootstrapping of par spread quotes, and exact segment CVA integration.',
+ boundaryConditions:'Quotes require distinct positive maturities and positive spreads; exposure times must be strictly increasing and nonnegative.',
+ limitations:['Single-name reduced-form framework without rate-credit correlation, wrong-way risk, collateral, or netting simulation.'],
+ references:['O’Kane (2008), Modelling Single-name and Multi-name Credit Derivatives.'],
+ validationStatus:'Verified: segment integration agrees with adaptive quadrature to 1e-11; spread bootstrap reprices to 1e-13; par spread checks 1e-12 (r=0) and 2e-5 (r>0); CVA matches constant-EE closed form to 1e-12.',
+};
+
+export function MathSpecPanel({spec}:{spec:MathSpec}){
  const [open,setOpen]=useState(false);
- const spec=useMemo(()=>getMathSpec(module,settings),[module,settings]);
  return <section className="panel wide math-panel">
   <header>
    <h2>Mathematical specification</h2>
@@ -426,4 +493,9 @@ export function MathPanel({module,settings}:{module:Module;settings:Settings}){
    </div>
   </div>}
  </section>;
+}
+
+export function MathPanel({module,settings}:{module:Module;settings:Settings}){
+ const spec=useMemo(()=>getMathSpec(module,settings),[module,settings]);
+ return <MathSpecPanel spec={spec}/>;
 }

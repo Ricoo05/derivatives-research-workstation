@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Chart,line} from './Chart';
 import {DataGrid,type GridColumn} from './DataGrid';
 import {Panel} from './views';
+import {MathSpecPanel,ratesMathSpec} from './MathPanel';
 import {api,num,type BondRequest,type CapRequest,type CurveRequest,type CurveResult,type RateQuote,type RatesFrequency,type SwapRequest} from './types';
 
 interface QuoteRow extends RateQuote{
@@ -79,6 +80,7 @@ export function RatesView({
    setResult(res);
   }catch(err){
    if(!controller.signal.aborted){
+    setResult(null);
     onError(err instanceof Error?err.message:String(err));
    }
   }finally{
@@ -152,7 +154,7 @@ export function RatesView({
  return <div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}>
   <article>
    <div className="panels">
-    <Panel title="Curve quotes" tag={`${quotes.length} quotes · monotone convex`} wide>
+    <Panel title="Curve quotes" tag={`${quotes.length} quotes · log-linear P(t)`} wide>
      <DataGrid
       gridId="rates-quotes"
       caption="Editable deposit and swap quotes"
@@ -169,11 +171,11 @@ export function RatesView({
     </Panel>
 
     {result&&<>
-     <Panel title="Zero & instantaneous forward curve" tag={`forward tenor ${num(result.grid.forward_tenor,3)}y`} wide>
+     <Panel title="Zero & simple forward curve" tag={`forward tenor ${num(result.grid.forward_tenor,3)}y`} wide>
       <Chart
        data={[
         line(result.grid.years,result.grid.zero.map(v=>v*100),'Zero rate (%)','#84a9ef'),
-        line(result.grid.years,result.grid.forward.map(v=>v*100),'Instantaneous forward (%)','#e3b46f'),
+        line(result.grid.years,result.grid.forward.map(v=>v*100),`Simple ${num(result.grid.forward_tenor,3)}y forward (%)`,'#e3b46f'),
        ]}
        x="Maturity · years"
        y="Rate · %"
@@ -270,6 +272,7 @@ export function RatesView({
       <p className="ext-note">{result.limitations}</p>
      </Panel>
     </>}
+    <MathSpecPanel spec={ratesMathSpec}/>
    </div>
   </article>
 
