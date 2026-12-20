@@ -975,6 +975,27 @@ def accept(page, url, screenshots):
         page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
     page.set_viewport_size({"width": 1440, "height": 900})
 
+    with page.expect_response(lambda r: r.url.endswith("/api/credit/cds") and r.request.method == "POST") as credit_init:
+        page.get_by_role("navigation").get_by_role("button", name="Credit & CVA", exact=True).click()
+    assert credit_init.value.status == 200, credit_init.value.text()
+    expect(page.get_by_role("heading", name="Piecewise-constant hazard curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="Survival probability curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="CDS valuation legs & repricing")).to_be_visible()
+    expect(page.get_by_role("heading", name="Credit valuation adjustment (CVA)")).to_be_visible()
+    page.get_by_label("Exposure profile CSV").fill("years,expected_exposure\n0, 0\n2, 25000\n5, 18000\n10, 0")
+    with page.expect_response(lambda r: r.url.endswith("/api/credit/cds") and r.request.method == "POST") as credit_cva:
+        page.get_by_role("button", name="Run credit analytics").first.click()
+    assert credit_cva.value.status == 200
+    cva_payload = credit_cva.value.json()
+    assert cva_payload["cva"]["cva"] > 0
+    assert len(cva_payload["cva"]["contributions"]) == 3
+    expect(page.locator("section", has=page.get_by_role("heading", name="Credit valuation adjustment (CVA)"))).to_contain_text(f"{cva_payload['cva']['cva']:,.2f}")
+    capture(page, screenshots / "credit.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
     find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
     find_btn.focus()
     page.keyboard.press("Control+k")

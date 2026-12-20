@@ -270,6 +270,27 @@ export interface FXResult{
  price_units:string;
  limitations:string;
 }
+export interface SpreadQuote{maturity:number;spread:number}
+export interface ExposureProfile{times:number[];expected_exposure:number[]}
+export interface CreditRequest{
+ rate:number;
+ quotes:SpreadQuote[];
+ recovery:number;
+ frequency:RatesFrequency;
+ exposure?:ExposureProfile;
+}
+export interface CreditResult{
+ hazards:{until:number;hazard:number}[];
+ survival:{years:number[];probability:number[]};
+ cds:{maturity:number;quote:number;protection:number;risky_annuity:number;par_spread:number}[];
+ recovery:number;
+ limitations:string;
+ cva?:{
+  cva:number;
+  contributions:{start:number;end:number;cva:number}[];
+  assumptions:string;
+ };
+}
 export interface KeyRateDV01{maturity:number;kind:string;dv01:number}
 export interface CurveResult{
  nodes:{maturity:number;discount:number;zero:number}[];
