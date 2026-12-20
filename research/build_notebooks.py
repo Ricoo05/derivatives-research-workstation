@@ -343,6 +343,86 @@ for t, draws in zip(times, z):
 result = cva(discount, credit, times, np.array(exposure)*1e7, recovery=.4)
 print(f'CVA on 10m notional: {result["cva"]:,.2f}')
 assert result['cva'] > 0"""),
+    ("conventions-multicurve","Calendars and multi-curve construction","Build an OIS discount curve and a 3M projection curve with business-day calendars, then measure the term basis and the effect of the discounting choice.",
+     """from datetime import date
+from finos_core.conventions import Calendar, schedule, year_fraction
+from finos_core.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, basis, bootstrap_ois,
+                                   bootstrap_projection, fra_dates, ois_par_rate, swap_par_rate)
+calendar = Calendar('us_settlement', 'target')
+dates = schedule(date(2026, 1, 15), date(2028, 6, 30), 6, calendar)
+print('Joint-calendar schedule', [d.isoformat() for d in dates])
+print('ACT/360 accruals', [round(year_fraction(a, b, 'act360'), 6) for a, b in zip(dates[:-1], dates[1:])])
+reference = date(2026, 3, 16)
+conv = Conventions(calendar=('us_settlement',))
+ois = [OISQuote(m, r) for m, r in [(1, .043), (3, .0428), (6, .042), (12, .0405), (24, .0385), (60, .0375), (120, .0385)]]
+discount = bootstrap_ois(reference, ois, conv)
+projection = bootstrap_projection(discount, DepositQuote(.0455), [FRAQuote(3, .0448), FRAQuote(6, .044)],
+                                  [SwapQuote(y, r) for y, r in [(2, .0405), (5, .0396), (10, .0406)]], conv)
+assert all(abs(ois_par_rate(discount, q.months, conv) - q.rate) < 1e-13 for q in ois)
+for months in (3, 6):
+    start, end = fra_dates(reference, months, conv)
+    print(f'{months}x{months + 3} basis {1e4*basis(discount, projection, start, end, conv):.2f} bp')
+print('10y par rate: dual curve', swap_par_rate(discount, projection, 10, conv),
+      'single curve', swap_par_rate(projection, projection, 10, conv))
+try:
+    import QuantLib as ql
+except ImportError:
+    print('QuantLib comparison skipped: QuantLib not installed')
+else:
+    print('QuantLib', ql.__version__, 'is available; tests/test_multicurve.py compares both curves to 2e-12')"""),
+    ("fx-smile","FX vanna-volga smile","Build a smile from ATM, 25-delta risk reversal and broker butterfly quotes, and compare with the first-order approximation.",
+     """import numpy as np
+from finos_core.fx_smile import FXSmile
+smile = FXSmile(1.085, .75, .042, .028, .095, -.012, .0035, 'premium_adjusted_spot', 'market')
+print('Smile strangle implied by the broker strangle', smile.smile_butterfly)
+for row in smile.strikes_and_vols():
+    assert abs(smile.vol(row['strike']) - row['vol']) < 1e-12
+    print(row)
+lo, hi = smile.pillars[0][0], smile.pillars[2][0]
+for k in np.linspace(lo*.95, hi*1.05, 9):
+    print(f'K {k:.4f}  vanna-volga {smile.vol(k):.5f}  first order {smile.first_order_vol(k):.5f}')"""),
+    ("exposure-wrong-way","Exposure profiles and wrong-way CVA","Simulate Hull-White swap and FX forward exposure, check them against closed forms and measure wrong-way risk.",
+     """import numpy as np
+from finos_core.credit import HazardCurve
+from finos_core.exposure import (HullWhite, cva_wrong_way, fx_forward_discounted_ee, fx_forward_values,
+                                 jamshidian_payer_swaption, payer_swap_values, profile)
+from finos_core.rates import Deposit, Swap, bootstrap
+curve = bootstrap([Deposit(.5, .033), Swap(1, .035), Swap(2, .037), Swap(5, .039), Swap(10, .04)])
+model = HullWhite(curve, .05, .01)
+times = np.round(np.arange(0, 5.0001, .25), 10)
+x, discount, driver = model.simulate(times, 100_000, seed=7)
+swap = payer_swap_values(model, times, x, 5, .039, 1, 1e6)
+for t in (1, 2, 3, 4):
+    i = int(t/.25)
+    mc = discount[i]*np.maximum(swap[i], 0)
+    exact = jamshidian_payer_swaption(model, t, 5, .039, 1, 1e6)
+    assert abs(mc.mean() - exact) < 5*mc.std()/np.sqrt(mc.size)
+    print(f'Swap discounted EE at {t}y: {mc.mean():,.0f} (Jamshidian {exact:,.0f})')
+stats = profile(times, swap, discount)
+print('Swap EPE', round(stats['epe']), 'peak PFE', round(max(stats['pfe'])))
+values, fx_discount, fx_driver = fx_forward_values(1., 1.05, 5, .035, .02, .1, times, 100_000, seed=4, notional=1e6)
+print('FX discounted EE at 2y', (fx_discount[8]*np.maximum(values[8], 0)).mean(),
+      'closed form', fx_forward_discounted_ee(1., 1.05, 5, .035, .02, .1, 2., 1e6))
+credit = HazardCurve((5.,), (.03,))
+for rho in (-.5, 0., .5):
+    result = cva_wrong_way(times, values, fx_discount, fx_driver, credit, .4, rho)
+    print(f"rho {rho:+.1f}: CVA {result['cva']:,.0f} ± {result['standard_error']:,.0f} (independent {result['independent_cva']:,.0f})")"""),
+    ("native-kernels","Native Heston and Asian kernels","Compare the C++ QE-M and control-variate Asian kernels with the Python references when the native engine is loaded.",
+     """from finos_core.native_kernels import AVAILABLE
+from finos_core.heston import heston_calls
+if not AVAILABLE:
+    print('Native kernels need FINOS_ENGINE=native with the compiled extension; skipped on this host.')
+else:
+    from finos_core.native_kernels import asian_monte_carlo, geometric_asian, heston_monte_carlo
+    params = (2., .04, .35, -.65, .05)
+    value, error = heston_monte_carlo(100., 100., 1., .03, .01, True, params, steps=64, paths=400_000, seed=5, workers=4)
+    reference = heston_calls(100., [100.], 1., .03, .01, params)[0]
+    assert abs(value - reference) < 5*error + .01
+    print('Heston QE-M', value, '±', error, 'Fourier', reference)
+    plain = asian_monte_carlo(100., 100., 1., .05, .01, .25, True, fixings=12, paths=200_000, control_variate=False)
+    controlled = asian_monte_carlo(100., 100., 1., .05, .01, .25, True, fixings=12, paths=200_000)
+    print('Asian plain', plain, 'controlled', controlled, 'variance ratio', (plain[1]/controlled[1])**2)
+    print('Geometric closed form', geometric_asian(100., 100., 1., .05, .01, .25, True, 12))"""),
     ("native-performance","Native and portable performance","Time identical estimator definitions on the available engines. Random streams differ across implementations.",
      """from statistics import median
 from time import perf_counter
