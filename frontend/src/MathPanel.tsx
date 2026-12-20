@@ -419,7 +419,7 @@ export const fxMathSpec:MathSpec={
  numericalMethod:'Closed-form Garman–Kohlhagen pricing and deltas; analytic log-normal inversion for unadjusted spot/forward deltas and Brent root finding above the delta maximum for premium-adjusted calls.',
  boundaryConditions:'Premium-adjusted call delta is non-monotone in strike; when a target 25Δ or 10Δ cannot be attained, no number is invented and an explicit reason is returned.',
  limitations:['Flat volatility; no smile construction from risk reversals and butterflies; not suitable for trade booking.'],
- references:['Garman & Kohlhagen (1983); Reiswich & Wystup (2010), FX Volatility Smile Construction.'],
+ references:['Garman & Kohlhagen (1983); Reiswich & Wystup (2010), A Guide to FX Options Quoting Conventions, Journal of Derivatives.'],
  validationStatus:'Verified: all four delta conventions agree with QuantLib BlackDeltaCalculator to 1e-12 in delta and 1e-9 relative in strike.',
 };
 
