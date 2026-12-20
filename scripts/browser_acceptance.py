@@ -477,6 +477,81 @@ def accept(page, url, screenshots):
     result = risk.value.json()["result"]
     assert len(result["rows"]) == 3 and result["es"] >= result["var"]
     expect(page.get_by_text("Expected shortfall", exact=True)).to_be_visible()
+
+    grid = page.get_by_role("table", name="Portfolio exposures")
+    expect(grid).to_be_visible()
+    strike_col = grid.get_by_role("columnheader", name="Strike")
+    strike_col.get_by_role("button", name="Strike").click()
+    expect(strike_col).to_have_attribute("aria-sort", "ascending")
+    expect(grid.locator("tbody tr").first).to_contain_text("95.0000")
+    strike_col.get_by_role("button", name="Strike").click()
+    expect(strike_col).to_have_attribute("aria-sort", "descending")
+    expect(grid.locator("tbody tr").first).to_contain_text("105.0000")
+    strike_col.get_by_role("button", name="Strike").click()
+    expect(strike_col).to_have_attribute("aria-sort", "none")
+
+    page.get_by_label("Filter Portfolio exposures").fill("Put")
+    expect(page.get_by_text("1 / 3 rows", exact=True)).to_be_visible()
+    expect(grid.locator("tbody tr")).to_have_count(1)
+    page.get_by_role("button", name="Clear filter").click()
+    expect(page.get_by_text("3 / 3 rows", exact=True)).to_be_visible()
+
+    first_row = grid.locator("tbody tr").first
+    first_checkbox = first_row.get_by_role("checkbox")
+    first_checkbox.check()
+    expect(first_row).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_text("1 selected", exact=False)).to_be_visible()
+    expect(page.get_by_text("Selected NPV:", exact=False)).to_be_visible()
+    strike_col.get_by_role("button", name="Strike").click()
+    selected_after_sort = grid.locator("tbody tr[aria-selected='true']")
+    expect(selected_after_sort).to_have_count(1)
+    expect(selected_after_sort).to_contain_text("100.0000")
+    page.get_by_label("Filter Portfolio exposures").fill("Put")
+    expect(grid.locator("tbody tr")).to_have_count(1)
+    expect(page.get_by_text("1 selected", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Clear filter").click()
+    strike_col.get_by_role("button", name="Strike").click()
+    strike_col.get_by_role("button", name="Strike").click()
+    expect(first_row).to_have_attribute("aria-selected", "true")
+    first_checkbox.focus()
+    page.keyboard.press("Space")
+    expect(first_row).to_have_attribute("aria-selected", "false")
+    grid.get_by_role("checkbox", name="Select all visible rows in Portfolio exposures").check()
+    expect(page.get_by_text("3 selected", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Clear selection").click()
+
+    page.get_by_role("button", name="Columns (7/7)").click()
+    cols_region = page.get_by_role("region", name="Column visibility and order")
+    cols_region.get_by_role("checkbox", name="Vega", exact=True).uncheck()
+    expect(grid.get_by_role("columnheader", name="Vega")).to_have_count(0)
+    cols_region.get_by_role("button", name="Move Strike left").click()
+    expect(grid.locator("thead th").nth(1)).to_contain_text("Strike")
+    page.keyboard.press("Escape")
+    expect(cols_region).to_be_hidden()
+
+    resizer = grid.get_by_role("separator", name="Resize Strike column")
+    before_width = int(resizer.get_attribute("aria-valuenow"))
+    resizer.focus()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert int(resizer.get_attribute("aria-valuenow")) > before_width
+
+    with page.expect_download() as csv_dl:
+        page.get_by_role("button", name="Export CSV").click()
+    csv_lines = csv_dl.value.path().read_text(encoding="utf8").splitlines()
+    assert csv_lines[0] == "Strike,Instrument,Years,Quantity,Base NPV,Delta", csv_lines[0]
+    assert len(csv_lines) == 4, csv_lines
+
+    first_row.get_by_role("checkbox").check()
+    capture(page, screenshots / "portfolio-grid.png")
+    first_row.get_by_role("checkbox").uncheck()
+    page.get_by_role("button", name="Columns (6/7)").click()
+    cols_region.get_by_role("button", name="Reset", exact=True).click()
+    page.keyboard.press("Escape")
+    for width, height in ((1920, 1080), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
     capture(page, screenshots / "portfolio.png")
 
     page.get_by_role("combobox", name="Risk study").select_option("backtest")
@@ -551,6 +626,18 @@ def accept(page, url, screenshots):
 
     page.get_by_role("combobox", name="Scenario study").select_option("matrix")
     page.get_by_role("button", name="Add scenario").click()
+    page.get_by_label("Scenario name 4").fill(" -shock, =test")
+    page.get_by_label("Rate move (bp) 4").fill("100")
+    with page.expect_response("**/api/run") as csv_matrix_run:
+        page.get_by_role("button", name="Run scenario matrix").click()
+    assert csv_matrix_run.value.ok, csv_matrix_run.value.json()
+    scenario_panel = page.locator("section").filter(has=page.get_by_role("heading", name="Hypothetical scenario comparison"))
+    with page.expect_download() as scenario_csv_dl:
+        scenario_panel.get_by_role("button", name="Export CSV").click()
+    scenario_csv = scenario_csv_dl.value.path().read_text(encoding="utf8").splitlines()
+    assert any(line.startswith("\"\'-shock, =test\",") for line in scenario_csv), scenario_csv
+    assert any(",-79." in line or ",-74." in line for line in scenario_csv), scenario_csv
+
     page.get_by_label("Scenario name 4").fill("Rate-only test")
     page.get_by_label("Rate move (bp) 4").fill("100")
     with page.expect_response("**/api/run") as matrix_run:

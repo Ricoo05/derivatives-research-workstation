@@ -1,5 +1,6 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
+import {DataGrid,type GridColumn} from './DataGrid';
 import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type RiskBacktestResult,type BacktestMethod,type MultiAssetRiskResult,type StressMatrix,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
@@ -71,7 +72,41 @@ export function Views({bundle}:{bundle:Result}){
    return <HedgeComparisonView key={bundle.seconds} study={d} rate={bundle.spec.settings.rate}/>;
  if(mod==='hedging'){const h=d as Hedge;const t=h.trace.map(v=>v[0]);return <><Panel wide title="Hedge cash account" tag="First simulated path"><Chart data={[line(t,h.trace.map(r=>r[1]),'Underlying'),line(t,h.trace.map(r=>r[4]),'Cash','#87b69a'),line(t,h.trace.map(r=>r[2]),'Option liability','#c6a371')]} x="Time · years" y="USD"/></Panel><Panel title="Hedging error distribution"><Chart data={[hist(h.errors,'Hedging error')]} x="Final hedging error · USD" y="Paths"/></Panel><Panel title="Replication diagnostics"><Table headers={['Measure','USD']} rows={[[ 'Mean error',h.mean],['RMS error',h.rms],['Mean cost',h.mean_cost],['95% loss',h.loss95]]}/></Panel></>}
  const b=d as Risk;
- return <><Panel wide title={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'} tag="Single underlying · USD"><Table headers={['Instrument','Strike','Years','Quantity','Base NPV',...(mod==='risk'?['Delta','Vega']:['Stressed NPV','P&L'])]} rows={b.rows.map((r,i)=>[r.call?'Call':'Put',r.strike,r.years,r.quantity,r.value,...(mod==='risk'?[r.delta,r.vega]:[r.value+b.impact[i],b.impact[i]])])}/></Panel><Panel title={mod==='risk'?'Portfolio loss distribution':'Instrument impact'}><Chart data={mod==='risk'?[hist(b.losses,'Revaluation loss')]:[{type:'bar',x:b.rows.map((r,i)=>(r.call?'Call ':'Put ')+(i+1)),y:b.impact,marker:{color:'#76aaba'}}]} x={mod==='risk'?'Loss · USD':'Instrument'} y={mod==='risk'?'Scenarios':'Stress P&L · USD'}/></Panel><Panel title={mod==='risk'?'Risk measures':'Scenario summary'}><Table headers={['Measure','USD']} rows={mod==='risk'?[[ 'Portfolio NPV',b.npv],['Full revaluation VaR',b.var],['Expected shortfall',b.es],['Delta-normal VaR',b.delta_normal_var]]:[['Base NPV',b.npv],['Stressed NPV',b.npv+b.scenario_pnl],['Full revaluation P&L',b.scenario_pnl],['Delta-gamma-vega P&L',b.approximation]]}/></Panel></>
+ type PortfolioRow={
+  index:number;instrument:string;strike:number;years:number;quantity:number;
+  value:number;delta:number;vega:number;stressed:number;pnl:number;
+ };
+ const portfolioRows:PortfolioRow[]=b.rows.map((r,i)=>({
+  index:i,instrument:r.call?'Call':'Put',strike:r.strike,years:r.years,quantity:r.quantity,
+  value:r.value,delta:r.delta,vega:r.vega,stressed:r.value+b.impact[i],pnl:b.impact[i],
+ }));
+ const portfolioColumns:GridColumn<PortfolioRow>[]=[
+  {key:'instrument',label:'Instrument',align:'left',width:104,value:r=>r.instrument},
+  {key:'strike',label:'Strike',width:92,value:r=>r.strike},
+  {key:'years',label:'Years',width:84,value:r=>r.years},
+  {key:'quantity',label:'Quantity',width:92,value:r=>r.quantity},
+  {key:'value',label:'Base NPV',width:110,value:r=>r.value},
+  ...(mod==='risk'?[
+   {key:'delta',label:'Delta',width:96,value:(r:PortfolioRow)=>r.delta},
+   {key:'vega',label:'Vega',width:102,value:(r:PortfolioRow)=>r.vega},
+  ]:[
+   {key:'stressed',label:'Stressed NPV',width:118,value:(r:PortfolioRow)=>r.stressed},
+   {key:'pnl',label:'P&L',width:104,value:(r:PortfolioRow)=>r.pnl},
+  ]),
+ ];
+ return <><Panel wide title={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'} tag="Single underlying · USD">
+  <DataGrid
+   gridId={mod==='risk'?'portfolio-exposures':'stress-revaluation'}
+   caption={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'}
+   rows={portfolioRows}
+   columns={portfolioColumns}
+   rowKey={r=>`${r.index}-${r.instrument}-${r.strike}`}
+   rowLabel={r=>`${r.instrument} ${r.strike} (${r.index+1})`}
+   summaryMetric={mod==='risk'
+    ?{label:'Selected NPV',compute:rows=>rows.reduce((s,r)=>s+r.value,0)}
+    :{label:'Selected P&L',compute:rows=>rows.reduce((s,r)=>s+r.pnl,0)}}
+  />
+ </Panel><Panel title={mod==='risk'?'Portfolio loss distribution':'Instrument impact'}><Chart data={mod==='risk'?[hist(b.losses,'Revaluation loss')]:[{type:'bar',x:b.rows.map((r,i)=>(r.call?'Call ':'Put ')+(i+1)),y:b.impact,marker:{color:'#76aaba'}}]} x={mod==='risk'?'Loss · USD':'Instrument'} y={mod==='risk'?'Scenarios':'Stress P&L · USD'}/></Panel><Panel title={mod==='risk'?'Risk measures':'Scenario summary'}><Table headers={['Measure','USD']} rows={mod==='risk'?[[ 'Portfolio NPV',b.npv],['Full revaluation VaR',b.var],['Expected shortfall',b.es],['Delta-normal VaR',b.delta_normal_var]]:[['Base NPV',b.npv],['Stressed NPV',b.npv+b.scenario_pnl],['Full revaluation P&L',b.scenario_pnl],['Delta-gamma-vega P&L',b.approximation]]}/></Panel></>
 }
 function AmericanValuation({p}:{p:AmericanPricing}){
  return <>
@@ -156,14 +191,43 @@ function MultiAssetRiskView({report}:{report:MultiAssetRiskResult}){
        x="Underlying" y="Underlying" height={180}/>
    </Panel>
    <Panel title="Expected-shortfall contributions" tag="USD" wide>
-     <Table headers={['Underlying','NPV','Gross NPV share (%)','Dollar delta','Component ES','Incremental ES']}
-       rows={report.assets.map(a=>[a.name,a.value,a.gross_npv_share===null?'—':100*a.gross_npv_share,
-         a.delta_dollars,a.component_es,a.incremental_es])}/>
+     <DataGrid
+       gridId="multiasset-es-contributions"
+       caption="Expected-shortfall contributions"
+       rows={report.assets}
+       columns={[
+         {key:'name',label:'Underlying',align:'left',width:108,value:a=>a.name},
+         {key:'value',label:'NPV',width:108,value:a=>a.value},
+         {key:'gross_npv_share',label:'Gross NPV share (%)',width:152,value:a=>a.gross_npv_share===null?null:100*a.gross_npv_share},
+         {key:'delta_dollars',label:'Dollar delta',width:118,value:a=>a.delta_dollars},
+         {key:'component_es',label:'Component ES',width:124,value:a=>a.component_es},
+         {key:'incremental_es',label:'Incremental ES',width:126,value:a=>a.incremental_es},
+       ]}
+       rowKey={a=>a.name}
+       rowLabel={a=>a.name}
+       summaryMetric={{label:'Selected Component ES',compute:rows=>rows.reduce((s,a)=>s+a.component_es,0)}}
+     />
      <p>Component ES allocates the portfolio tail. Incremental ES measures how much portfolio ES changes if the underlying’s options are removed.</p>
    </Panel>
    <Panel title="Position risk contributions" tag="USD" wide>
-     <Table headers={['Underlying','Option','Strike','Tenor','Quantity','NPV','Component ES','Incremental ES']}
-       rows={report.rows.map(r=>[assets[r.asset],r.call?'Call':'Put',r.strike,r.years,r.quantity,r.value,r.component_es,r.incremental_es])}/>
+     <DataGrid
+       gridId="multiasset-position-risk"
+       caption="Position risk contributions"
+       rows={report.rows.map((r,index)=>({...r,index,underlying:assets[r.asset]}))}
+       columns={[
+         {key:'underlying',label:'Underlying',align:'left',width:106,value:r=>r.underlying},
+         {key:'option',label:'Option',align:'left',width:84,value:r=>r.call?'Call':'Put'},
+         {key:'strike',label:'Strike',width:92,value:r=>r.strike},
+         {key:'years',label:'Tenor',width:84,value:r=>r.years},
+         {key:'quantity',label:'Quantity',width:92,value:r=>r.quantity},
+         {key:'value',label:'NPV',width:108,value:r=>r.value},
+         {key:'component_es',label:'Component ES',width:124,value:r=>r.component_es},
+         {key:'incremental_es',label:'Incremental ES',width:126,value:r=>r.incremental_es},
+       ]}
+       rowKey={r=>`${r.index}-${r.underlying}-${r.strike}`}
+       rowLabel={r=>`${r.underlying} ${r.call?'Call':'Put'} ${r.strike}`}
+       summaryMetric={{label:'Selected NPV',compute:rows=>rows.reduce((s,r)=>s+r.value,0)}}
+     />
    </Panel>
  </>
 }
@@ -174,8 +238,23 @@ function StressMatrixView({report}:{report:StressMatrix}){
  const factors=['Spot','Volatility','Rate'];
  return <>
    <Panel title="Hypothetical scenario comparison" tag="Full revaluation · USD" wide>
-     <Table headers={['Scenario','Stressed spot','Stressed vol (%)','Stressed rate (%)','Base NPV','Stressed NPV','P&L','Greek estimate']}
-       rows={report.scenarios.map(r=>[r.name,r.spot,100*r.volatility,100*r.rate,report.base_value,r.value,r.pnl,r.approximation])}/>
+     <DataGrid
+       gridId="stress-matrix-scenarios"
+       caption="Hypothetical scenario comparison"
+       rows={report.scenarios}
+       columns={[
+         {key:'name',label:'Scenario',align:'left',width:136,value:r=>r.name},
+         {key:'spot',label:'Stressed spot',width:118,value:r=>r.spot},
+         {key:'volatility',label:'Stressed vol (%)',width:130,value:r=>100*r.volatility},
+         {key:'rate',label:'Stressed rate (%)',width:136,value:r=>100*r.rate},
+         {key:'base_value',label:'Base NPV',width:104,value:()=>report.base_value},
+         {key:'value',label:'Stressed NPV',width:116,value:r=>r.value},
+         {key:'pnl',label:'P&L',width:102,value:r=>r.pnl},
+         {key:'approximation',label:'Greek estimate',width:124,value:r=>r.approximation},
+       ]}
+       rowKey={(r,i)=>`${i}-${r.name}`}
+       rowLabel={r=>r.name}
+     />
    </Panel>
    <Panel title="Factor contributions" tag="Average over shock orders">
      <label className="inline">Scenario <select value={index} onChange={e=>setSelected(+e.target.value)}>
@@ -191,12 +270,29 @@ function StressMatrixView({report}:{report:StressMatrix}){
      ]}/>
    </Panel>
    <Panel title="Instrument impact" tag={scenario.name+' · USD'} wide>
-     <Table headers={['Position','Strike','Tenor','Quantity','Base NPV','Stressed NPV','P&L',...factors]}
-       rows={report.base.map((row,i)=>{
-         const impact=scenario.instruments[i];
-         return [row.call?'Call':'Put',row.strike,row.years,row.quantity,row.value,impact.value,impact.pnl,
-           ...impact.factor_contribution];
-       })}/>
+     <DataGrid
+       gridId="stress-matrix-instruments"
+       caption="Instrument impact"
+       rows={report.base.map((row,i)=>({row,impact:scenario.instruments[i],index:i}))}
+       columns={[
+         {key:'position',label:'Position',align:'left',width:96,value:item=>item.row.call?'Call':'Put'},
+         {key:'strike',label:'Strike',width:90,value:item=>item.row.strike},
+         {key:'years',label:'Tenor',width:84,value:item=>item.row.years},
+         {key:'quantity',label:'Quantity',width:92,value:item=>item.row.quantity},
+         {key:'base_value',label:'Base NPV',width:108,value:item=>item.row.value},
+         {key:'stressed_value',label:'Stressed NPV',width:118,value:item=>item.impact.value},
+         {key:'pnl',label:'P&L',width:100,value:item=>item.impact.pnl},
+         ...factors.map((factor,fi)=>({
+           key:`factor_${fi}`,
+           label:factor,
+           width:98,
+           value:(item:{impact:{factor_contribution:number[]}})=>item.impact.factor_contribution[fi],
+         })),
+       ]}
+       rowKey={item=>`${item.index}-${item.row.strike}`}
+       rowLabel={item=>`${item.row.call?'Call':'Put'} ${item.row.strike}`}
+       summaryMetric={{label:'Selected P&L',compute:rows=>rows.reduce((s,item)=>s+item.impact.pnl,0)}}
+     />
    </Panel>
  </>
 }

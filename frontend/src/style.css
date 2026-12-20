@@ -43,3 +43,49 @@ summary{cursor:pointer}
 .hedge-replay-controls input{width:clamp(85px,22vw,260px)}
 
 .panel .interval-note{color:#dfb975;font-size:12px;line-height:1.5;margin:6px 12px 12px}
+
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.grid-wrap{display:flex;flex-direction:column}
+.grid-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid #2b2d33;background:#14171d}
+.grid-filter{display:flex;align-items:center}
+.grid-filter input{height:24px;width:170px;max-width:100%;padding:2px 8px;font-size:11px;background:#0f1217;border:1px solid #35414f;color:#e6ecf4;border-radius:3px}
+.grid-btn{height:24px;padding:2px 9px;font-size:11px;line-height:1;background:#1b242e;border:1px solid #35414f;color:#d1dae6;border-radius:3px}
+.grid-btn:hover:not(:disabled){border-color:#7798b9;background:#273542}
+.grid-link{background:transparent;border:0;padding:2px 4px;font-size:11px;color:#8eb8f0;text-decoration:underline}
+.grid-link:hover{background:transparent;color:#c3dcff}
+.grid-cols-wrap{position:relative}
+.grid-cols-popover{position:absolute;top:calc(100% + 4px);left:0;z-index:8;min-width:230px;max-width:min(280px,85vw);background:#181d25;border:1px solid #495a6d;border-radius:4px;box-shadow:0 10px 28px #0009;padding:8px}
+.grid-cols-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid #2b3440;font-size:11px;font-weight:600;color:#d1dae6}
+.grid-cols-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto}
+.grid-cols-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#d1dae6}
+.grid-cols-list label{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;flex:1}
+.grid-cols-list label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid-cols-move{display:flex;gap:3px;flex-shrink:0}
+.grid-icon-btn{width:22px;height:20px;padding:0;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.grid-status{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:10px 'IBM Plex Mono',monospace;color:#a7b5c6}
+table.data-grid{border-collapse:collapse;width:100%;font-size:11px}
+table.data-grid-fixed{table-layout:fixed}
+table.data-grid th{position:relative;padding:0;user-select:none;background:#121920}
+table.data-grid th.grid-select-col,table.data-grid td.grid-select-col{width:34px;min-width:34px;max-width:34px;padding:6px 8px;text-align:center}
+table.data-grid th.col-drop-target{box-shadow:inset 2px 0 0 #84a9ef}
+table.data-grid td.col-left{text-align:left}
+table.data-grid td.col-right{text-align:right}
+table.data-grid-fixed th,table.data-grid-fixed td{overflow:hidden;text-overflow:ellipsis}
+.grid-sort-btn{width:100%;display:flex;align-items:center;justify-content:flex-end;gap:5px;padding:8px 13px 8px 10px;border:0;border-radius:0;background:transparent;color:#a5b5c6;font-weight:400;text-align:inherit}
+th.col-left .grid-sort-btn{justify-content:flex-start}
+.grid-sort-btn:hover{background:#1a2430;color:#e6ecf4}
+.grid-col-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid-sort-ind{font-size:9px;color:#7f93ab;flex-shrink:0}
+th[aria-sort=ascending] .grid-sort-ind,th[aria-sort=descending] .grid-sort-ind{color:#9bb8fa}
+.col-resize{position:absolute;top:0;right:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}
+.col-resize:hover,.col-resize:focus-visible{background:#4b6a94}
+table.data-grid input[type=checkbox]{width:13px;height:13px;margin:0;accent-color:#4968a2;cursor:pointer;vertical-align:middle}
+table.data-grid tbody tr{cursor:pointer}
+table.data-grid tbody tr:hover td{background:#19202a}
+table.data-grid tbody tr.is-selected td{background:#213044;color:#f1f6fd}
+.grid-empty{text-align:center!important;color:#9da6b5;padding:14px 12px}
+@media(max-width:700px){
+ .grid-filter{flex:1;min-width:130px}
+ .grid-filter input{width:100%}
+ .grid-status{margin-left:0;width:100%}
+}
