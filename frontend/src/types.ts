@@ -165,10 +165,85 @@ export interface GreekHedgeStudy {
 }
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
 export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|MultiAssetRiskResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export type JobStatus='queued'|'running'|'cancelling'|'succeeded'|'failed'|'cancelled';
+export interface JobView{
+ id:string;
+ module:Module;
+ status:JobStatus;
+ created:string;
+ started:string|null;
+ finished:string|null;
+ payload:Result|null;
+ error:string|null;
+}
+export const TERMINAL_JOB_STATUSES=new Set<JobStatus>(['succeeded','failed','cancelled']);
+export function shouldUseJob(module:Module,settings:Settings):boolean{
+ if(module==='calibration'||module==='risk'||module==='hedging'||module==='basket'||module==='asian'||module==='barrier'||module==='lookback')return true;
+ if(module==='pricing')return settings.paths>=100000||(settings.exercise_style!=='american'&&settings.sobol!==null)||settings.american_mc!==null;
+ return false;
+}
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-export async function api<T>(route:string,data?:unknown):Promise<T>{
- const response=await fetch('/api/'+route,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+export async function api<T>(route:string,data?:unknown,init?:RequestInit):Promise<T>{
+ const response=await fetch('/api/'+route,{
+  ...init,
+  ...(data===undefined?{}:{method:init?.method??'POST',headers:{'Content-Type':'application/json',...(init?.headers??{})},body:JSON.stringify(data)}),
+ });
  const payload=await response.json();
  if(!response.ok)throw Error(typeof payload.detail==='string'?payload.detail:JSON.stringify(payload.detail));
  return payload;
+}
+export function subscribeJob(
+ jobId:string,
+ onUpdate:(job:JobView)=>void,
+ onDone:(job:JobView)=>void,
+ onError:(message:string)=>void,
+):()=>void{
+ let closed=false;
+ let pollTimer:number|undefined;
+ const es=new EventSource('/api/jobs/'+encodeURIComponent(jobId)+'/events');
+ const finish=(job:JobView)=>{
+  if(closed)return;
+  closed=true;
+  es.close();
+  if(pollTimer!==undefined)window.clearTimeout(pollTimer);
+  onDone(job);
+ };
+ const startPoll=()=>{
+  if(closed)return;
+  const tick=async()=>{
+   if(closed)return;
+   try{
+    const job=await api<JobView>('jobs/'+encodeURIComponent(jobId));
+    if(closed)return;
+    onUpdate(job);
+    if(TERMINAL_JOB_STATUSES.has(job.status)){finish(job);return}
+    pollTimer=window.setTimeout(()=>{void tick()},250);
+   }catch(err){
+    if(!closed){closed=true;onError(String(err))}
+   }
+  };
+  pollTimer=window.setTimeout(()=>{void tick()},250);
+ };
+ es.addEventListener('job',event=>{
+  if(closed)return;
+  try{
+   const job=JSON.parse((event as MessageEvent<string>).data) as JobView;
+   onUpdate(job);
+   if(TERMINAL_JOB_STATUSES.has(job.status))finish(job);
+  }catch(err){
+   closed=true;
+   es.close();
+   onError(String(err));
+  }
+ });
+ es.onerror=()=>{
+  if(closed)return;
+  es.close();
+  startPoll();
+ };
+ return()=>{
+  closed=true;
+  es.close();
+  if(pollTimer!==undefined)window.clearTimeout(pollTimer);
+ };
 }

@@ -88,4 +88,13 @@ table.data-grid tbody tr.is-selected td{background:#213044;color:#f1f6fd}
  .grid-filter{flex:1;min-width:130px}
  .grid-filter input{width:100%}
  .grid-status{margin-left:0;width:100%}
+ .job-pill span:not(.dot){display:none}
+ .job-pill.running span:not(.dot){display:inline;max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+.job-pill{display:inline-flex;align-items:center;gap:6px;height:25px;padding:0 8px;border:1px solid #303b47;background:#161c24;border-radius:3px;font:11px 'IBM Plex Mono',monospace;color:#a7b5c6;white-space:nowrap}
+.job-pill.running{border-color:#4968a2;background:#1c2536;color:#dbe8ff}
+.dot.running{background:#84a9ef}
+.dot.offline{background:#ca8d77}
+.cancel-btn{padding:2px 7px;height:19px;line-height:1;font-size:10px;background:#3a2325;border-color:#7d474b;color:#f3cfd1}
+.cancel-btn:hover:not(:disabled){background:#4d2d30;border-color:#a56267}

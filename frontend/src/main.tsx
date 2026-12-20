@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,hestonSchemes,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type JobView,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
@@ -98,16 +98,122 @@ function App(){
  const [palette,setPalette]=useState(false);const [query,setQuery]=useState('');
  const [history,setHistory]=useState<{id:string;module:Module;created:string}[]>([]);
  const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
+ const [activeJob,setActiveJob]=useState<JobView|null>(null);
+ const [health,setHealth]=useState<{engine:string;version:string;ok:boolean}>({engine:'Local research',version:'',ok:true});
  const serial=useRef(0);
  const replay=useRef<Result|null>(null);
+ const syncAbort=useRef<AbortController|null>(null);
+ const jobUnsub=useRef<(()=>void)|null>(null);
+ const activeJobRef=useRef<JobView|null>(null);
+ activeJobRef.current=activeJob;
  const modulePage=page in names;
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
+
+ function cleanupInFlight(cancelJobRemote:boolean){
+  if(syncAbort.current){
+   syncAbort.current.abort();
+   syncAbort.current=null;
+  }
+  if(jobUnsub.current){
+   jobUnsub.current();
+   jobUnsub.current=null;
+  }
+  const prevJob=activeJobRef.current;
+  if(cancelJobRemote&&prevJob&&!TERMINAL_JOB_STATUSES.has(prevJob.status)){
+   void api<JobView>('jobs/'+encodeURIComponent(prevJob.id),undefined,{method:'DELETE'}).catch(()=>{});
+  }
+  setActiveJob(null);
+ }
+
+ async function cancelCalculation(){
+  const job=activeJobRef.current;
+  if(job&&!TERMINAL_JOB_STATUSES.has(job.status)){
+   setActiveJob({...job,status:'cancelling'});
+   try{
+    const updated=await api<JobView>('jobs/'+encodeURIComponent(job.id),undefined,{method:'DELETE'});
+    if(TERMINAL_JOB_STATUSES.has(updated.status)){
+     jobUnsub.current?.();
+     jobUnsub.current=null;
+     setActiveJob(null);
+     setBusy(false);
+     setNotice('Calculation cancelled');
+    }else{
+     setActiveJob(updated);
+    }
+   }catch(e){
+    setError(String(e));
+   }
+   return;
+  }
+  if(syncAbort.current){
+   serial.current++;
+   syncAbort.current.abort();
+   syncAbort.current=null;
+   setBusy(false);
+   setNotice('Calculation cancelled');
+  }
+ }
+
  async function compute(p:Module,s:Settings){
  const saved=replay.current;
  replay.current=null;
+ cleanupInFlight(true);
  const id=++serial.current;setBusy(true);setError('');setNotice('');
- try{const b=await api<Result>('run',{module:p,settings:s});if(id===serial.current){
+ const useJob=!saved&&shouldUseJob(p,s);
+ if(useJob){
+  const controller=new AbortController();
+  syncAbort.current=controller;
+  try{
+   const job=await api<JobView>('jobs',{module:p,settings:s},{signal:controller.signal});
+   if(id!==serial.current)return;
+   syncAbort.current=null;
+   setActiveJob(job);
+   const finishJob=(finalJob:JobView)=>{
+    if(id!==serial.current)return;
+    jobUnsub.current=null;
+    setActiveJob(null);
+    setBusy(false);
+    if(finalJob.status==='succeeded'&&finalJob.payload){
+     const b=finalJob.payload;
+     setBundle(b);
+     setSettings(current=>current===s?b.spec.settings:current);
+     setHealth(h=>({...h,ok:true}));
+    }else if(finalJob.status==='cancelled'){
+     setNotice('Calculation cancelled');
+    }else{
+     setError(finalJob.error||'Calculation failed');
+    }
+   };
+   if(TERMINAL_JOB_STATUSES.has(job.status)){
+    finishJob(job);
+    return;
+   }
+   jobUnsub.current=subscribeJob(
+    job.id,
+    updated=>{if(id===serial.current)setActiveJob(updated)},
+    finishJob,
+    message=>{
+     if(id!==serial.current)return;
+     jobUnsub.current=null;
+     setActiveJob(null);
+     setBusy(false);
+     setError(message);
+    },
+   );
+  }catch(e){
+   if(controller.signal.aborted||id!==serial.current)return;
+   setActiveJob(null);
+   setError(String(e));
+   setBusy(false);
+  }
+  return;
+ }
+ const controller=new AbortController();
+ syncAbort.current=controller;
+ try{const b=await api<Result>('run',{module:p,settings:s},{signal:controller.signal});if(id===serial.current){
+   syncAbort.current=null;
    setBundle(b);
+   setHealth(h=>({...h,ok:true}));
    setSettings(current=>current===s?b.spec.settings:current);
    if(saved){
      const same=JSON.stringify(saved.result)===JSON.stringify(b.result);
@@ -115,15 +221,27 @@ function App(){
        (same?' · Numerical output matches':' · Output differs from the saved run. The original remains stored.'));
    }
  }}
- catch(e){if(id===serial.current)setError(String(e))}
- finally{if(id===serial.current)setBusy(false)}}
- useEffect(()=>{api<{settings:Settings}>('snapshot').then(d=>setSettings(d.settings)).catch(e=>{setError(String(e));setBusy(false)})},[]);
+ catch(e){if(!controller.signal.aborted&&id===serial.current)setError(String(e))}
+ finally{if(!controller.signal.aborted&&id===serial.current){syncAbort.current=null;setBusy(false)}}}
+ useEffect(()=>{
+  const controller=new AbortController();
+  api<{engine:string;version:string}>('health',undefined,{signal:controller.signal})
+   .then(h=>setHealth({engine:h.engine,version:h.version,ok:true}))
+   .catch(()=>{if(!controller.signal.aborted)setHealth(h=>({...h,ok:false}))});
+  api<{settings:Settings}>('snapshot',undefined,{signal:controller.signal})
+   .then(d=>setSettings(d.settings))
+   .catch(e=>{if(!controller.signal.aborted){setError(String(e));setBusy(false)}});
+  return()=>{controller.abort();cleanupInFlight(false)};
+ },[]);
  const ready=!!settings;
  useEffect(()=>{if(!settings)return;setNotice('');setError('');
  if(modulePage){void compute(page as Module,settings);return}
+ cleanupInFlight(true);
  const id=++serial.current;setBusy(true);
- const request=page==='experiments'?api<typeof history>('experiments').then(r=>{if(id===serial.current)setHistory(r)}):page==='benchmarks'?api<NonNullable<typeof bench>>('benchmarks').then(r=>{if(id===serial.current)setBench(r)}):Promise.resolve();
- request.catch(e=>{if(id===serial.current)setError(String(e))}).finally(()=>{if(id===serial.current)setBusy(false)})
+ const controller=new AbortController();
+ syncAbort.current=controller;
+ const request=page==='experiments'?api<typeof history>('experiments',undefined,{signal:controller.signal}).then(r=>{if(id===serial.current)setHistory(r)}):page==='benchmarks'?api<NonNullable<typeof bench>>('benchmarks',undefined,{signal:controller.signal}).then(r=>{if(id===serial.current)setBench(r)}):Promise.resolve();
+ request.catch(e=>{if(!controller.signal.aborted&&id===serial.current)setError(String(e))}).finally(()=>{if(!controller.signal.aborted&&id===serial.current){syncAbort.current=null;setBusy(false)}})
  },[page,ready]);
  useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();setPalette(v=>!v)}if(e.key==='Escape')setPalette(false)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
@@ -148,18 +266,22 @@ function App(){
  function nav(p:Page){setPage(p);setPalette(false);setQuery('')}
  async function save(){if(!current)return;try{const v=await api<{id:string}>('experiments',current.spec);setNotice('Saved experiment '+v.id.slice(0,8))}catch(e){setError(String(e))}}
  async function restore(uid:string){
+   cleanupInFlight(true);
    const id=++serial.current;
+   const controller=new AbortController();
+   syncAbort.current=controller;
    try{
-     const saved=await api<Result>('experiments/'+uid);
+     const saved=await api<Result>('experiments/'+uid,undefined,{signal:controller.signal});
      if(id!==serial.current)return;
+     syncAbort.current=null;
      replay.current=saved;
      setSettings(saved.spec.settings);
      setBundle(undefined);
      nav(saved.spec.module);
-   }catch(e){if(id===serial.current)setError(String(e))}
+   }catch(e){if(!controller.signal.aborted&&id===serial.current)setError(String(e))}
  }
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
- return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
+ return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
  <main><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
  <div className="metadata"><span className="dot"/> Synthetic simulation data <span>·</span> {snapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> USD</>}</div>
@@ -403,7 +525,7 @@ function App(){
    </tr>)}</tbody></table></div>
  </Panel>}
  {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston path simulation offers full-truncation Euler and the martingale-corrected quadratic-exponential scheme. The scheme applies to simulated paths and terminal distributions. Merton uses exact grid transitions with lognormal jumps and flat diffusion volatility. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
- </main></div><footer><span><i className="dot"/> {busy?'Computing':bundle?bundle.engine:'Local research'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??'')}</span></footer>
+ </main></div><footer><span><i className={health.ok?(busy?'dot running':'dot'):'dot offline'}/> {health.ok?(busy?'Computing':bundle?bundle.engine:health.engine):'Disconnected'}</span><span>{activeJob?`Active: ${names[activeJob.module]} (${activeJob.status})`:busy?`Active: ${modulePage?names[page as Module]:titles[page]} (running)`:'Tasks: Idle'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??health.version)}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);
