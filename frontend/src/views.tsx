@@ -96,6 +96,7 @@ export function Views({bundle}:{bundle:Result}){
  ];
  return <><Panel wide title={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'} tag="Single underlying · USD">
   <DataGrid
+   key={mod}
    gridId={mod==='risk'?'portfolio-exposures':'stress-revaluation'}
    caption={mod==='risk'?'Portfolio exposures':'Hypothetical stress revaluation'}
    rows={portfolioRows}

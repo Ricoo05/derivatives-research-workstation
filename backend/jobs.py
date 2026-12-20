@@ -203,7 +203,7 @@ class JobQueue:
         deadline = monotonic() + self.timeout
         with subprocess.Popen(
             [sys.executable, "-m", "backend.job_worker", str(request), str(response), str(self.timeout)],
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         ) as process:
@@ -224,8 +224,12 @@ class JobQueue:
                     return "Calculation worker failed"
                 return None
             finally:
+                process.stdin.close()
                 if process.poll() is None:
                     try:
-                        process.kill()
-                    except ProcessLookupError:
-                        pass
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        try:
+                            process.kill()
+                        except ProcessLookupError:
+                            pass

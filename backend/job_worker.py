@@ -4,12 +4,19 @@ import json
 import os
 from pathlib import Path
 import sys
-from threading import Timer
+from threading import Thread, Timer
 
 from fastapi import HTTPException
 
 from .app import run
 from .schemas import Run
+
+
+def exit_on_disconnect():
+    # The service closes stdin to cancel the actual worker, including when a
+    # Windows virtual environment uses a launcher process in front of Python.
+    os.read(sys.stdin.fileno(), 1)
+    os._exit(125)
 
 
 def main():
@@ -18,6 +25,7 @@ def main():
     timer = Timer(int(timeout), os._exit, (124,))
     timer.daemon = True
     timer.start()
+    Thread(target=exit_on_disconnect, daemon=True).start()
     try:
         spec = Run.model_validate_json(Path(request).read_text(encoding="utf8"))
         try:

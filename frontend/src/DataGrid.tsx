@@ -36,7 +36,8 @@ const STORAGE_PREFIX='finos.grid.v1.';
 function readPrefs(gridId:string):Partial<GridPrefs>{
  try{
   const raw=localStorage.getItem(STORAGE_PREFIX+gridId);
-  return raw?JSON.parse(raw) as Partial<GridPrefs>:{};
+  const saved:unknown=raw?JSON.parse(raw):null;
+  return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved as Partial<GridPrefs>:{};
  }catch{
   return {};
  }
@@ -52,14 +53,14 @@ function writePrefs(gridId:string,prefs:GridPrefs){
 
 function reconcileOrder(saved:unknown,defaults:string[]):string[]{
  if(!Array.isArray(saved))return defaults;
- const valid=saved.filter((k):k is string=>typeof k==='string'&&defaults.includes(k));
+ const valid=[...new Set(saved.filter((k):k is string=>typeof k==='string'&&defaults.includes(k)))];
  const missing=defaults.filter(k=>!valid.includes(k));
  return [...valid,...missing];
 }
 
 function reconcileHidden(saved:unknown,order:string[]):string[]{
  if(!Array.isArray(saved))return [];
- const valid=saved.filter((k):k is string=>typeof k==='string'&&order.includes(k));
+ const valid=[...new Set(saved.filter((k):k is string=>typeof k==='string'&&order.includes(k)))];
  return valid.length>=order.length?valid.slice(0,order.length-1):valid;
 }
 
@@ -137,7 +138,9 @@ export function DataGrid<Row>({
  const colsWrapRef=useRef<HTMLDivElement>(null);
  const colsBtnRef=useRef<HTMLButtonElement>(null);
  const selectAllRef=useRef<HTMLInputElement>(null);
- const suppressNextSort=useRef(false);
+ const endResize=useRef<(()=>void)|null>(null);
+
+ useEffect(()=>()=>endResize.current?.(),[]);
 
  useEffect(()=>{
   setOrder(prev=>reconcileOrder(prev,defaultOrder));
@@ -230,10 +233,6 @@ export function DataGrid<Row>({
  },[someVisibleSelected]);
 
  function toggleSort(key:string){
-  if(suppressNextSort.current){
-   suppressNextSort.current=false;
-   return;
-  }
   setSort(prev=>{
    if(!prev||prev.key!==key)return {key,dir:'asc'};
    if(prev.dir==='asc')return {key,dir:'desc'};
@@ -275,20 +274,22 @@ export function DataGrid<Row>({
 
  function startResize(key:string,startX:number,thEl:HTMLElement|null){
   const initial=widths[key]??Math.round(thEl?.getBoundingClientRect().width||columnMap.get(key)?.width||112);
-  let moved=false;
+  endResize.current?.();
   const onMove=(e:MouseEvent)=>{
    const dx=e.clientX-startX;
-   if(Math.abs(dx)>2)moved=true;
    const next=Math.min(MAX_COL_WIDTH,Math.max(MIN_COL_WIDTH,Math.round(initial+dx)));
    setWidths(prev=>({...prev,[key]:next}));
   };
   const onUp=()=>{
    window.removeEventListener('mousemove',onMove);
    window.removeEventListener('mouseup',onUp);
-   if(moved)suppressNextSort.current=true;
+   window.removeEventListener('blur',onUp);
+   endResize.current=null;
   };
+  endResize.current=onUp;
   window.addEventListener('mousemove',onMove);
   window.addEventListener('mouseup',onUp);
+  window.addEventListener('blur',onUp);
  }
 
  function resizeByKey(key:string,delta:number){

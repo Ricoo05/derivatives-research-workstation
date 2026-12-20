@@ -78,7 +78,7 @@ def delay_worker(monkeypatch):
     popen = subprocess.Popen
 
     def open_process(command, **kwargs):
-        process = popen([command[0], "-c", "import time; time.sleep(60)"], **kwargs)
+        process = popen([command[0], "-c", "import os; os.read(0, 1); os._exit(125)"], **kwargs)
         processes.append(process)
         ready.set()
         return process
@@ -100,7 +100,7 @@ def test_job_capacity_and_cancel_queued_and_running(job_database, monkeypatch):
         job = await_status(client, first, "cancelled")
         assert job["payload"] is None
         assert job["error"] is None
-        assert len(processes) == 1 and processes[0].poll() is not None
+        assert len(processes) == 1 and processes[0].poll() == 125
 
 
 def test_job_timeout_reaps_worker(job_database, monkeypatch):

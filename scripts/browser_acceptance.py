@@ -1,4 +1,5 @@
 """Run from the repository root against the built frontend and live backend."""
+import csv
 import json
 import os
 import socket
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from threading import Thread
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -470,6 +472,7 @@ def accept(page, url, screenshots):
     assert heston_surface.value.ok
     expect(page.get_by_role("heading", name="Implied volatility surface", exact=True)).to_be_visible()
 
+    page.evaluate("localStorage.setItem('finos.grid.v1.portfolio-exposures', 'null')")
     navigation("Portfolio risk", "risk", "Portfolio exposures")
     page.get_by_role("button", name="Add position").click()
     with page.expect_response("**/api/run") as risk:
@@ -535,6 +538,19 @@ def accept(page, url, screenshots):
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowRight")
     assert int(resizer.get_attribute("aria-valuenow")) > before_width
+    bounds = resizer.bounding_box()
+    assert bounds is not None
+    x, y = bounds["x"] + bounds["width"]/2, bounds["y"] + bounds["height"]/2
+    before_drag = int(resizer.get_attribute("aria-valuenow"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 24, y, steps=4)
+    page.mouse.up()
+    assert int(resizer.get_attribute("aria-valuenow")) > before_drag
+    strike_col.get_by_role("button", name="Strike").click()
+    expect(strike_col).to_have_attribute("aria-sort", "ascending")
+    strike_col.get_by_role("button", name="Strike").click()
+    strike_col.get_by_role("button", name="Strike").click()
 
     with page.expect_download() as csv_dl:
         page.get_by_role("button", name="Export CSV").click()
@@ -636,7 +652,10 @@ def accept(page, url, screenshots):
         scenario_panel.get_by_role("button", name="Export CSV").click()
     scenario_csv = scenario_csv_dl.value.path().read_text(encoding="utf8").splitlines()
     assert any(line.startswith("\"\'-shock, =test\",") for line in scenario_csv), scenario_csv
-    assert any(",-79." in line or ",-74." in line for line in scenario_csv), scenario_csv
+    exported_pnl = [float(row["P&L"]) for row in csv.DictReader(scenario_csv)]
+    expected_pnl = [scenario["pnl"] for scenario in csv_matrix_run.value.json()["result"]["scenarios"]]
+    assert any(value < 0 for value in exported_pnl)
+    assert exported_pnl == expected_pnl
 
     page.get_by_label("Scenario name 4").fill("Rate-only test")
     page.get_by_label("Rate move (bp) 4").fill("100")
@@ -774,6 +793,19 @@ def accept(page, url, screenshots):
     assert not errors, errors
 
 
+def serve(port):
+    from uvicorn import Config, Server
+
+    server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning"))
+
+    def stop_on_disconnect():
+        os.read(sys.stdin.fileno(), 1)
+        server.should_exit = True
+
+    Thread(target=stop_on_disconnect, daemon=True).start()
+    server.run()
+
+
 def main():
     root = Path.cwd()
     screenshots = Path(os.environ.get("FINOS_SCREENSHOTS", root / "docs" / "screenshots"))
@@ -784,8 +816,8 @@ def main():
     url = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory(prefix="finos-browser-") as temp:
         env = dict(os.environ, FINOS_DB=str(Path(temp) / "research.db"))
-        child = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app:app", "--host",
-                                  "127.0.0.1", "--port", str(port), "--log-level", "warning"], env=env)
+        child = subprocess.Popen([sys.executable, "-m", "scripts.browser_acceptance", "--serve", str(port)],
+                                 env=env, stdin=subprocess.PIPE)
         try:
             for _ in range(100):
                 try:
@@ -812,10 +844,18 @@ def main():
                     page.close()
                 browser.close()
         finally:
-            child.terminate()
-            child.wait(timeout=10)
+            child.stdin.close()
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=10)
+                raise
     print("Browser acceptance passed, including five viewport sizes")
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--serve":
+        serve(int(sys.argv[2]))
+    else:
+        main()
