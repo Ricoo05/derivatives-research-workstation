@@ -319,6 +319,30 @@ def accept(page, url, screenshots):
     with urlopen(f"{url}/api/jobs/{submitted_job['id']}", timeout=5) as handle:
         assert json.loads(handle.read().decode("utf8"))["status"] == "cancelled"
     page.get_by_label("Pricing paths").fill("65536")
+
+    page.get_by_role("combobox", name="MC Greeks").select_option("on")
+    status_pw, pw_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_pw == 200, pw_payload
+    expect(page.get_by_role("heading", name="Monte Carlo sensitivities")).to_be_visible()
+    mc_section = page.locator("section", has=page.get_by_role("heading", name="Monte Carlo sensitivities"))
+    gamma_row = mc_section.locator("tbody tr").filter(has=page.locator("td:first-child", has_text="Gamma"))
+    delta_row = mc_section.locator("tbody tr").filter(has=page.locator("td:first-child", has_text="Delta"))
+    expect(gamma_row).to_contain_text("Unavailable")
+    expect(gamma_row).to_contain_text("pathwise delta has a jump")
+    expect(delta_row).to_contain_text("±")
+
+    page.get_by_role("combobox", name="Estimator method").select_option("likelihood_ratio")
+    page.get_by_label("Sensitivity paths").fill("500000")
+    with page.expect_response(lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST") as lr_job:
+        page.get_by_role("button", name="Run calculation").click()
+    assert lr_job.value.status == 202
+    expect(page.get_by_role("button", name="Cancel calculation")).to_be_hidden(timeout=60000)
+    expect(page.locator("footer")).to_contain_text("Tasks: Idle", timeout=60000)
+    expect(gamma_row).to_contain_text("±")
+    capture(page, screenshots / "pricing-mc-greeks.png")
+    page.get_by_role("combobox", name="MC Greeks").select_option("off")
+    status_off, _ = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_off == 200
     math_btn = page.get_by_role("button", name="Open math panel")
     expect(math_btn).to_be_visible()
     math_btn.click()

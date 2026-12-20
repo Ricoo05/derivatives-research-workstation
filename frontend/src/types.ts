@@ -23,6 +23,29 @@ export const hestonSchemes = {
 } as const;
 type HestonScheme=keyof typeof hestonSchemes;
 export interface FFTSettings {model:'BSM'|'Heston'|'Merton';points:number;damping:number}
+export type MCSensitivityMethod='pathwise'|'likelihood_ratio'|'finite_difference';
+export type MCSensitivityPayoff='vanilla'|'digital';
+export interface MCSensitivitySettings{
+ method:MCSensitivityMethod;
+ payoff:MCSensitivityPayoff;
+ paths:number;
+ bump:number;
+}
+export interface MCSensitivityEstimate{value:number;standard_error:number}
+export interface MCSensitivitiesResult{
+ method:MCSensitivityMethod;
+ payoff:string;
+ paths:number;
+ seed:number;
+ antithetic:boolean;
+ bump?:number;
+ price:MCSensitivityEstimate|null;
+ delta:MCSensitivityEstimate|null;
+ gamma:MCSensitivityEstimate|null;
+ vega:MCSensitivityEstimate|null;
+ unavailable:Record<string,string>;
+ reference:{price:number;delta:number;gamma:number;vega:number};
+}
 export interface FFTComparison {
  model:FFTSettings['model'];strikes:number[];prices:number[];reference:number[];
  grids:{points:number;frequency_step:number}[];
@@ -132,10 +155,10 @@ export interface MultiAssetRiskResult {
  rows:(MultiAssetPosition&ComponentRisk&{delta:number;vega:number})[];
  assets:(ComponentRisk&{name:string;gross_npv_share:number|null;delta_dollars:number})[];
 }
-export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;heston_calibration?:HestonCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;heston_calibration?:HestonCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;mc_sensitivities?:MCSensitivitySettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;expected_positive_pairs:number;low:number|null;high:number|null}
-export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;pde_grid:{n:number;steps:number};mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
+export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;mc_sensitivities?:MCSensitivitiesResult;analytical:number;pde:number;pde_grid:{n:number;steps:number};mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
 export interface AmericanPricing {
  exercise_style:'american';
  method:'backward_euler_policy_iteration';
@@ -227,7 +250,7 @@ export interface JobView{
 export const TERMINAL_JOB_STATUSES=new Set<JobStatus>(['succeeded','failed','cancelled']);
 export function shouldUseJob(module:Module,settings:Settings):boolean{
  if(module==='calibration'||module==='risk'||module==='hedging'||module==='basket'||module==='asian'||module==='barrier'||module==='lookback')return true;
- if(module==='pricing')return settings.paths>=100000||(settings.exercise_style!=='american'&&settings.sobol!==null)||settings.american_mc!==null;
+ if(module==='pricing')return settings.paths>=100000||(settings.exercise_style!=='american'&&(settings.sobol!==null||(settings.mc_sensitivities?.paths??0)>=500000))||settings.american_mc!==null;
  return false;
 }
 export const num=(n:number,d=4)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});

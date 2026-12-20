@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type CalibrationMethod,type CalibrationObjective,type HestonCalibrationSettings,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type CalibrationMethod,type CalibrationObjective,type HestonCalibrationSettings,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type MCSensitivityMethod,type MCSensitivityPayoff,type MCSensitivitySettings,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
@@ -62,6 +62,7 @@ const hedgeComparisonFields=[
  {key:'paths',label:'Comparison paths',min:128,max:16384},
 ] as const;
 const sabrDefaults={beta:.5,initial_atm_scale:.24,initial_nu:.35,initial_rho:-.25};
+const mcSensitivityDefaults:MCSensitivitySettings={method:'pathwise',payoff:'vanilla',paths:200000,bump:0.01};
 const hestonCalibrationDefaults:HestonCalibrationSettings={objective:'price',method:'trf',starts:1,seed:0,holdout_every:0,max_evaluations:150};
 const objectiveLabels:Record<CalibrationObjective,string>={price:'Price',vega:'Vega-weighted',implied_vol:'Implied vol'};
 const methodLabels:Record<CalibrationMethod,string>={trf:'Trust region (TRF)',lm:'Levenberg–Marquardt',lbfgsb:'L-BFGS-B',nelder_mead:'Nelder–Mead'};
@@ -342,6 +343,7 @@ function App(){
  },[palette,page,inspector,wide,reducedMotion]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
  const fft=page==='pricing'&&!americanPricing?settings?.fft:null;
+ const mcSens=page==='pricing'&&!americanPricing?settings?.mc_sensitivities:null;
  const mertonWorkbench=page==='workbench'&&settings?.model==='Merton';
  const workbenchFields:NumericKey[]=mertonWorkbench?['spot','strike','vol']:primaryWorkbenchFields;
  const asian=page==='asian'?settings?.asian:null;
@@ -650,8 +652,30 @@ function App(){
      <label>Damping<input type="number" required min=".2" max="4" step="any"
        value={Number.isFinite(fft.damping)?fft.damping:''}
        onChange={e=>set('fft',{...fft,damping:e.target.valueAsNumber})}/></label>
-     {fft.model==='Heston'&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
+     {(fft.model==='Heston')&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
        value={Number.isFinite(settings[k])?settings[k]:''} onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
+   </>}
+ </fieldset>}
+ {page==='pricing'&&!americanPricing&&<fieldset><legend>Monte Carlo Greeks</legend>
+   <label>MC Greeks<select value={mcSens?'on':'off'} onChange={e=>set('mc_sensitivities',e.target.value==='on'?mcSensitivityDefaults:null)}>
+     <option value="off">Off</option><option value="on">On</option>
+   </select></label>
+   {mcSens&&<>
+     <label>Estimator method<select value={mcSens.method} onChange={e=>set('mc_sensitivities',{...mcSens,method:e.target.value as MCSensitivityMethod})}>
+       <option value="pathwise">Pathwise</option>
+       <option value="likelihood_ratio">Likelihood ratio</option>
+       <option value="finite_difference">Finite difference</option>
+     </select></label>
+     <label>Payoff<select value={mcSens.payoff} onChange={e=>set('mc_sensitivities',{...mcSens,payoff:e.target.value as MCSensitivityPayoff})}>
+       <option value="vanilla">Vanilla</option>
+       <option value="digital">Digital</option>
+     </select></label>
+     <label>Sensitivity paths<input type="number" required min="1000" max="2000000" step="2"
+       value={Number.isFinite(mcSens.paths)?mcSens.paths:''}
+       onChange={e=>set('mc_sensitivities',{...mcSens,paths:e.target.valueAsNumber})}/></label>
+     {mcSens.method==='finite_difference'&&<label>Relative bump<input type="number" required min="0.00001" max="0.2" step="any"
+       value={Number.isFinite(mcSens.bump)?mcSens.bump:''}
+       onChange={e=>set('mc_sensitivities',{...mcSens,bump:e.target.valueAsNumber})}/></label>}
    </>}
  </fieldset>}
  {(mertonWorkbench||fft?.model==='Merton'||hedgeComparison)&&<fieldset><legend>Merton jumps</legend>

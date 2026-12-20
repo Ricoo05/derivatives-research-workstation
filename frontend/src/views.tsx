@@ -1,7 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {Chart,line} from './Chart';
 import {DataGrid,type GridColumn} from './DataGrid';
-import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type RiskBacktestResult,type BacktestMethod,type MultiAssetRiskResult,type StressMatrix,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
+import {num,hestonSchemes,type Workbench,type BasketResult,type AsianResult,type BarrierResult,type LookbackResult,type SobolResult,type Pricing,type FFTComparison,type MCSensitivitiesResult,type AmericanPricing,type LSMEstimate,type Surface,type SSVIResult,type Calibration,type SABRCalibration,type Risk,type RiskBacktestResult,type BacktestMethod,type MultiAssetRiskResult,type StressMatrix,type Hedge,type HedgeComparison,type HedgeComparisonRun,type GreekHedgeStudy,type GreekHedgeStrategy,type Result} from './types';
 export function Panel({title,tag,children,wide=false}:{title:string;tag?:string;children:ReactNode;wide?:boolean}){
  return <section className={'panel '+(wide?'wide':'')}><header><h2>{title}</h2><small>{tag}</small><button className="expand" title={'Expand '+title} aria-label={'Expand '+title} onClick={e=>{if(document.fullscreenElement)void document.exitFullscreen();else void e.currentTarget.closest('section')?.requestFullscreen()}}>⛶</button></header>{children}</section>
 }
@@ -58,7 +58,7 @@ export function Views({bundle}:{bundle:Result}){
  </>
  }
  if(mod==='pricing'&&'exercise_style' in d&&d.exercise_style==='american') return <AmericanValuation p={d}/>;
- if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag={p.mc.low===null?'CI unavailable':'95% interval'}><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
+ if(mod==='pricing'){const p=d as Pricing;return <><Panel title="European option valuation" tag="USD per option" wide><Methods p={p}/></Panel>{p.sobol&&<SobolPanel result={p.sobol} reference={p.analytical}/>} {p.fft&&<FFTStrip p={p.fft}/>}{p.mc_sensitivities&&<MCSensitivitiesPanel mc={p.mc_sensitivities}/>}<Panel title="Payoff and present value"><Chart data={[line(p.spots,p.curve,'Present value'),line(p.spots,p.payoff,'Expiry payoff','#81b99e')]} x="Spot · USD" y="Value · USD"/></Panel><Panel title="Monte Carlo convergence" tag={p.mc.low===null?'CI unavailable':'95% interval'}><Curve p={p}/></Panel><Panel title="Financial sensitivities" tag="per unit change" wide><Table headers={['Sensitivity','Value']} rows={Object.entries(p.greeks)}/></Panel></>}
  if(mod==='surface'&&'model' in d&&d.model==='SSVI')return <SSVIView fit={d}/>;
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
@@ -748,6 +748,32 @@ function FFTStrip({p}:{p:FFTComparison}){
      ])}/>
    </Panel>
  </>
+}
+function MCSensitivitiesPanel({mc}:{mc:MCSensitivitiesResult}){
+ const measures=[
+  ['price','Price'],
+  ['delta','Delta'],
+  ['gamma','Gamma'],
+  ['vega','Vega'],
+ ] as const;
+ const methodName={pathwise:'Pathwise',likelihood_ratio:'Likelihood ratio',finite_difference:'CRN finite difference'}[mc.method];
+ const precision=(value:number)=>value!==0&&Math.abs(value)<1e-4?value.toExponential(4):num(value,5);
+ return <Panel title="Monte Carlo sensitivities" tag={`${methodName} · ${mc.payoff} · ${num(mc.paths,0)} paths`} wide>
+  <Table
+   headers={['Measure','Estimate ± SE','Closed-form reference','Difference','z-score']}
+   rows={measures.map(([key,label])=>{
+    const est=mc[key];
+    const ref=mc.reference[key];
+    if(!est){
+     return [label,`Unavailable — ${mc.unavailable[key]??'Not defined for this estimator'}`,precision(ref),'—','—'];
+    }
+    const diff=est.value-ref;
+    const z=est.standard_error>0?num(diff/est.standard_error,2):'—';
+    return [label,`${precision(est.value)} ± ${est.standard_error.toExponential(2)}`,precision(ref),precision(diff),z];
+   })}
+  />
+  <p>Seed {mc.seed} · antithetic {mc.antithetic?'on':'off'}{mc.bump!==undefined?` · bump ${mc.bump}`:''}.</p>
+ </Panel>;
 }
 function Methods({p}:{p:Pricing}){
  const precision=(value:number)=>value!==0&&Math.abs(value)<.0001?value.toExponential(4):value;
