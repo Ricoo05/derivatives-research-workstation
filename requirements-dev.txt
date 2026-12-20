@@ -3,3 +3,4 @@ pytest-cov==7.1.0
 QuantLib==1.44
 playwright==1.65.3
 httpx==0.29.0
+pyarrow==26.0.1
