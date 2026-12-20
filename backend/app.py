@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
+from .extensions import CreditRequest, CurveRequest, FXRequest, credit_analytics, curve_analytics, fx_analytics
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
 from .market_data import (ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot,
                           parquet_available, snapshot_to_parquet, store_snapshot)
@@ -65,7 +66,41 @@ def model_catalog():
             {"model": "SABR", "snapshots": ["Synthetic simulation data"]},
         ],
         "european_engine": ENGINE,
+        "extensions": [
+            {"name": "rates", "endpoint": "/api/rates/curve", "instruments": ["deposit", "swap"],
+             "analytics": ["bond", "swap", "cap"], "cap_models": ["black", "normal"]},
+            {"name": "fx", "endpoint": "/api/fx/options",
+             "conventions": ["spot", "forward", "premium_adjusted_spot", "premium_adjusted_forward"]},
+            {"name": "credit", "endpoint": "/api/credit/cds", "analytics": ["hazard_bootstrap", "cds", "cva"]},
+        ],
     }
+
+
+def analytics_or_422(handler, spec):
+    try:
+        result = handler(spec)
+        json.dumps(result, allow_nan=False)
+    except (ValueError, OverflowError, ArithmeticError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return result
+
+
+@app.post("/api/rates/curve")
+def rates_curve(spec: CurveRequest):
+    """Bootstrap a single curve and optionally value a bond, swap and cap on it."""
+    return analytics_or_422(curve_analytics, spec)
+
+
+@app.post("/api/fx/options")
+def fx_options(spec: FXRequest):
+    """Garman-Kohlhagen price, delta conventions, strikes from delta and ATM strikes."""
+    return analytics_or_422(fx_analytics, spec)
+
+
+@app.post("/api/credit/cds")
+def credit_cds(spec: CreditRequest):
+    """Bootstrap hazards from CDS spreads and optionally compute unilateral CVA."""
+    return analytics_or_422(credit_analytics, spec)
 
 
 @app.post("/api/run")
