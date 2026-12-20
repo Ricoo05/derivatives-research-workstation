@@ -8,7 +8,7 @@
 
 FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid.
 
-The December revision corrects Heston pricing at maturities of a few days and rejects FFT strike grids that cannot resolve interpolation. Implied volatility now refuses quotes that identify no volatility. Calibration gains selectable objectives and optimizers, multi-start, holdout error and parameter-uncertainty diagnostics. Monte Carlo Greeks, Parquet market snapshots and memory-aware benchmarks complete the core. Research extensions add single-curve rates, FX delta conventions and reduced-form credit with CVA. On Linux CI at commit 4fa7ab7, 465 tests passed with the native engine and QuantLib required, at 93.54% Python core statement coverage. The workstation's background jobs, cancellation and five-viewport browser acceptance also passed.
+The December revision corrects Heston pricing at maturities of a few days and rejects FFT strike grids that cannot resolve interpolation. Implied volatility now refuses quotes that identify no volatility. Calibration gains selectable objectives and optimizers, multi-start, holdout error and parameter-uncertainty diagnostics. Monte Carlo Greeks, Parquet market snapshots and memory-aware benchmarks complete the core. Research extensions add rates on business-day calendars with OIS discounting and a separate projection curve, FX delta conventions with a vanna–volga smile, and reduced-form credit. Credit includes simulated exposure and wrong-way CVA. Native C++ kernels now also cover Heston and Asian Monte Carlo. On Linux CI at commit 4fa7ab7, 465 tests passed with the native engine and QuantLib required, at 93.54% Python core statement coverage. The workstation's background jobs, cancellation and five-viewport browser acceptance also passed.
 
 ### 2. Introduction
 
@@ -73,7 +73,7 @@ For correlated USD options, sample or EWMA covariance and optional diagonal shri
 
 #### Rates, FX and credit extensions
 
-These research modules apply no holiday calendars, business-day adjustment or day-count conventions beyond supplied year fractions. A single curve is bootstrapped from deposits and par swaps with log-linear discount interpolation [18], and every quote reprices within 1e-12. In the example curve, a 7-year payer swap's key-rate DV01 sits only in the 7-year bucket, at USD 6,027 per 10 million notional. Caps and floors use Black-76 or Bachelier [14–15]. Cap minus floor equals the swaplet strip within 1e-14, and both formulas agree with QuantLib within 1e-14.
+The first versions of these modules worked in year fractions on a single curve. The dated extensions described next add calendars, day counts, OIS discounting, a smile and simulated exposure. A single curve is bootstrapped from deposits and par swaps with log-linear discount interpolation [18], and every quote reprices within 1e-12. In the example curve, a 7-year payer swap's key-rate DV01 sits only in the 7-year bucket, at USD 6,027 per 10 million notional. Caps and floors use Black-76 or Bachelier [14–15]. Cap minus floor equals the swaplet strip within 1e-14, and both formulas agree with QuantLib within 1e-14.
 
 FX options use Garman–Kohlhagen [16] with spot, forward and premium-adjusted deltas [17]. Premium-adjusted call deltas are not monotone in strike, so the market branch above the delta maximum is returned. Deltas, strikes from delta and delta-neutral ATM strikes agree with QuantLib's BlackDeltaCalculator.
 
@@ -81,9 +81,15 @@ Credit uses piecewise-constant hazards and fixed recovery, independent of rates 
 
 ![Curve, FX delta conventions and CDS survival](figures/extensions.png)
 
+**Calendars and multi-curve.** The US settlement and TARGET calendars, five day counts and backward schedules match QuantLib 1.44 on every day from 1990 to 2099 and on 60,000 random schedules. An OIS discount curve and a 3-month projection curve, the latter calibrated to a fixing deposit, FRAs and swaps discounted on OIS, both match QuantLib's bootstrap with the same helpers within 2e-12 in discount factor. In the example, the 3×6 term basis over compounded OIS is 40.5 bp and the 6×9 basis is 60.2 bp. Discounting a 10-year swap on its own projection curve instead of OIS moves its par rate by about 0.5 bp.
+
+**FX smile.** From an ATM volatility of 9.5%, a 25-delta risk reversal of −1.2% and a broker butterfly of 0.35%, all in premium-adjusted spot delta, the implied smile strangle is 0.394%. The vanna–volga smile then passes exactly through the three pillars. It agrees with the first-order Castagna–Mercurio formula within 0.001 in volatility between the pillars and diverges in the far wings, as expected.
+
+**Exposure and wrong-way CVA.** A 5-year payer swap simulated under Hull–White, with mean reversion 0.05 and volatility 1%, has a discounted EE at each reset that matches the Jamshidian swaption price within sampling error: USD 15,355 against 15,368 per million at two years. For a 5-year FX forward with a 3% hazard rate, CVA per million is USD 2,208, 5,125 and 8,796 at copula correlations −0.5, 0 and +0.5. The independent-default value is 5,220.
+
 ### 9. High-performance computing architecture
 
-The C++20 layer covers analytical European pricing and terminal Monte Carlo. It uses deterministic chunks, streaming moments and a stable reduction order. pybind11 releases the GIL for the native simulation. Python and SciPy provide PDE, Heston, calibration and risk orchestration. FastAPI supplies computed results to the React workstation and SQLite stores experiment metadata and outputs. Expensive modules run as bounded background jobs in separate processes. Progress is streamed over server-sent events, and cancellation stops the worker process. Imported USD call chains are stored immutably by content hash and can be exported to Parquet with their provenance.
+The C++20 layer covers analytical European pricing, terminal Monte Carlo, Heston QE-M Monte Carlo and discretely monitored Asian Monte Carlo with a geometric control variate. It uses deterministic chunks, streaming moments and a stable reduction order. pybind11 releases the GIL for the native simulation. Python and SciPy provide PDE, Heston, calibration and risk orchestration. FastAPI supplies computed results to the React workstation and SQLite stores experiment metadata and outputs. Expensive modules run as bounded background jobs in separate processes. Progress is streamed over server-sent events, and cancellation stops the worker process. Imported USD call chains are stored immutably by content hash and can be exported to Parquet with their provenance.
 
 ### 10. Experimental methodology
 
@@ -124,7 +130,7 @@ At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and
 
 ### 14. Limitations
 
-Experiments use synthetic data, and the option studies use flat rates. Calibration standard errors are local and asymptotic. The rates, FX and credit modules omit calendars, day counts, multi-curve discounting, smile construction, exposure simulation, collateral and wrong-way risk. They are not suitable for trade booking. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
+Experiments use synthetic data, and the option studies use flat rates. No result here has been validated against licensed market quotes. Calibration standard errors are local and asymptotic. The rates modules have no settlement lags, IMM dates or convexity adjustment. The FX smile uses vanna–volga, whose far wings can leave arbitrage bounds. Wrong-way risk uses an uncalibrated Gaussian copula and ignores collateral and netting. The library is a research tool, not a trade-booking system. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
 
 The Linux baseline measurements were 25.479 ms with one worker and 12.065 ms with four for one million antithetic paths on a two-CPU-quota AMD EPYC 7763 VM. At 10,000 paths four workers were slightly slower. Hardware and engine differences preclude a cross-platform speedup claim.
 
@@ -155,3 +161,7 @@ Validate calibration and backtests on licensed observed quotes and returns. Conn
 17. Reiswich, D., and Wystup, U. (2010). A Guide to FX Options Quoting Conventions. The Journal of Derivatives 18(2).
 18. Hagan, P. S., and West, G. (2006). Interpolation Methods for Curve Construction. Applied Mathematical Finance 13(2).
 19. O'Kane, D. (2008). Modelling Single-name and Multi-name Credit Derivatives. Wiley.
+20. Castagna, A., and Mercurio, F. (2007). The Vanna-Volga Method for Implied Volatilities. Risk, January.
+21. Andersen, L. (2008). Simple and Efficient Simulation of the Heston Stochastic Volatility Model. Journal of Computational Finance 11(3).
+22. Brigo, D., and Mercurio, F. (2006). Interest Rate Models: Theory and Practice. Springer.
+23. Gregory, J. (2020). The xVA Challenge. Wiley.
