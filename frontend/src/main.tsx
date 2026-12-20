@@ -6,6 +6,7 @@ import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
 import {MarketSnapshotPanel} from './MarketSnapshotPanel';
 import {MathPanel} from './MathPanel';
+import {ErrorBoundary} from './ErrorBoundary';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -94,10 +95,12 @@ function exportJSON(bundle:Result){const url=URL.createObjectURL(new Blob([JSON.
 function App(){
  const [page,setPage]=useState<Page>(()=>pageKeys.includes(readLayout().page)?readLayout().page:'workbench');
  const [inspector,setInspector]=useState(()=>readLayout().inspector!==false);
- const [wide,setWide]=useState<number>(()=>Number(readLayout().width)||250);
+ const [wide,setWide]=useState<number>(()=>{const w=Number(readLayout().width);return Number.isFinite(w)?Math.min(420,Math.max(210,w)):250});
+ const [reducedMotion,setReducedMotion]=useState(()=>readLayout().reducedMotion===true);
  const [settings,setSettings]=useState<Settings>();const [bundle,setBundle]=useState<Result>();
  const [busy,setBusy]=useState(true);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const [palette,setPalette]=useState(false);const [query,setQuery]=useState('');
+ const [paletteIdx,setPaletteIdx]=useState(0);
  const [history,setHistory]=useState<{id:string;module:Module;created:string}[]>([]);
  const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
  const [activeJob,setActiveJob]=useState<JobView|null>(null);
@@ -111,6 +114,8 @@ function App(){
  const syncAbort=useRef<AbortController|null>(null);
  const jobUnsub=useRef<(()=>void)|null>(null);
  const activeJobRef=useRef<JobView|null>(null);
+ const lastFocusRef=useRef<HTMLElement|null>(null);
+ const paletteBtnRef=useRef<HTMLButtonElement>(null);
  activeJobRef.current=activeJob;
  const modulePage=page in names;
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
@@ -265,7 +270,73 @@ function App(){
  const request=page==='experiments'?api<typeof history>('experiments',undefined,{signal:controller.signal}).then(r=>{if(id===serial.current)setHistory(r)}):page==='benchmarks'?api<NonNullable<typeof bench>>('benchmarks',undefined,{signal:controller.signal}).then(r=>{if(id===serial.current)setBench(r)}):Promise.resolve();
  request.catch(e=>{if(!controller.signal.aborted&&id===serial.current)setError(String(e))}).finally(()=>{if(!controller.signal.aborted&&id===serial.current){syncAbort.current=null;setBusy(false)}})
  },[page,ready]);
- useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();setPalette(v=>!v)}if(e.key==='Escape')setPalette(false)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
+ function saveLayout(nextPage=page,nextInspector=inspector,nextWide=wide,nextReduced=reducedMotion){
+  try{
+   localStorage.setItem('finos.layout.v1',JSON.stringify({page:nextPage,inspector:nextInspector,width:nextWide,reducedMotion:nextReduced}));
+   setNotice('Workspace layout saved');
+  }catch{
+   setError('Unable to persist workspace layout');
+  }
+ }
+ function resetLayout(){
+  setPage('workbench');
+  setInspector(true);
+  setWide(250);
+  setReducedMotion(false);
+  try{localStorage.removeItem('finos.layout.v1')}catch{}
+  setNotice('Workspace layout reset');
+  closePalette();
+ }
+ function openPalette(){
+  lastFocusRef.current=document.activeElement as HTMLElement|null;
+  setPaletteIdx(0);
+  setPalette(true);
+ }
+ function closePalette(){
+  setPalette(false);
+  window.setTimeout(()=>{
+   const target=lastFocusRef.current??paletteBtnRef.current;
+   target?.focus();
+  },0);
+ }
+ function startSplitResize(startX:number){
+  const initial=wide;
+  const onMove=(e:MouseEvent)=>{
+   const next=Math.min(420,Math.max(210,Math.round(initial+(startX-e.clientX))));
+   setWide(next);
+  };
+  const onUp=()=>{
+   window.removeEventListener('mousemove',onMove);
+   window.removeEventListener('mouseup',onUp);
+  };
+  window.addEventListener('mousemove',onMove);
+  window.addEventListener('mouseup',onUp);
+ }
+ useEffect(()=>{
+  const listener=(e:KeyboardEvent)=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+    e.preventDefault();
+    if(palette)closePalette();else openPalette();
+    return;
+   }
+   if(e.key==='Escape'&&palette){
+    e.preventDefault();
+    closePalette();
+    return;
+   }
+   const tag=(e.target as HTMLElement|null)?.tagName;
+   if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+   if(e.altKey&&e.key.toLowerCase()==='i'){
+    e.preventDefault();
+    setInspector(v=>!v);
+   }else if(e.altKey&&e.key.toLowerCase()==='s'){
+    e.preventDefault();
+    saveLayout();
+   }
+  };
+  window.addEventListener('keydown',listener);
+  return()=>window.removeEventListener('keydown',listener);
+ },[palette,page,inspector,wide,reducedMotion]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
  const fft=page==='pricing'&&!americanPricing?settings?.fft:null;
  const mertonWorkbench=page==='workbench'&&settings?.model==='Merton';
@@ -313,9 +384,9 @@ function App(){
  const exerciseStyles=models?.exercise_styles??['european','american'];
  const calibrationModels=models?.calibration.map(item=>item.model)??['Heston','SABR'];
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
- return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
+ return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
- <main><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
+ <main id="main-workspace" tabIndex={-1}><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button aria-expanded={inspector} onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
  <div className="metadata"><span className="dot"/> {provenanceLabel} <span>·</span> {displaySnapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>}</div>
  {error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}
  {modulePage&&<div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}><article>
@@ -334,8 +405,26 @@ function App(){
    onError={msg=>setError(msg)}
   />
  </Panel></div>}
- {current&&<><div className="panels"><Views bundle={current}/><MathPanel module={current.spec.module} settings={current.spec.settings}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
+ {current&&<ErrorBoundary onReset={()=>setPage('workbench')}><div className="panels"><Views bundle={current}/><MathPanel module={current.spec.module} settings={current.spec.settings}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></ErrorBoundary>}
  {!current&&<p role="status">{busy?'Calculating research output…':'No result available.'}</p>}</article>
+ {inspector&&settings&&<div
+   role="separator"
+   aria-orientation="vertical"
+   aria-label="Resize inspector pane"
+   aria-valuemin={210}
+   aria-valuemax={420}
+   aria-valuenow={wide}
+   tabIndex={0}
+   className="split-handle"
+   title="Drag or press Left/Right arrow to resize inspector"
+   onMouseDown={e=>{e.preventDefault();startSplitResize(e.clientX)}}
+   onDoubleClick={()=>setWide(250)}
+   onKeyDown={e=>{
+    if(e.key==='ArrowLeft'){e.preventDefault();setWide(w=>Math.min(420,w+16))}
+    else if(e.key==='ArrowRight'){e.preventDefault();setWide(w=>Math.max(210,w-16))}
+    else if(e.key==='Home'){e.preventDefault();setWide(250)}
+   }}
+ />}
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
  {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}>{simulationModels.map(m=><option key={m} value={m}>{m}</option>)}</select></label>}
  {page==='workbench'&&settings.model==='Heston'&&<label>Heston scheme
@@ -562,7 +651,7 @@ function App(){
  </details>}
  {((page==='risk'&&!multiassetRisk)||page==='scenario')&&<fieldset><legend>Portfolio positions</legend>{settings.positions.map((p,i)=><div className="position" key={i}><select aria-label={'Option '+(i+1)} value={p.call?'Call':'Put'} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,call:e.target.value==='Call'}:v))}><option>Call</option><option>Put</option></select>{(['strike','years','quantity'] as const).map(k=><label key={k}>{k}<input required type="number" step="any" value={p[k]} onChange={e=>set('positions',settings.positions.map((v,j)=>j===i?{...v,[k]:e.target.valueAsNumber}:v))}/></label>)}<button type="button" disabled={settings.positions.length===1} onClick={()=>set('positions',settings.positions.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" onClick={()=>set('positions',[...settings.positions,{strike:105,years:1,call:true,quantity:1}])}>Add position</button></fieldset>}
  <button className="primary" disabled={busy}>{busy?'Calculating…':page==='calibration'?(sabr?'Fit SABR model':'Fit Heston model'):page==='workbench'?'Run simulation':ssvi?'Fit SSVI surface':stressMatrix?'Run scenario matrix':multiassetRisk?'Run multi-asset risk':riskBacktest?'Run VaR backtest':greekHedge?'Compare option hedges':hedgeComparison?'Compare hedges':'Run calculation'}</button><small>{dirty?'Inputs changed · run to update':page==='workbench'?(settings.model==='Heston'?hestonSchemes[settings.heston_scheme??'full_truncation']:mertonWorkbench?'Exact jump-diffusion transitions':'Exact GBM transitions'):'Rates and volatility in decimal units'}</small></form>
- <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="360" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
+ <details><summary>Inspector width</summary><input aria-label="Inspector width" type="range" min="210" max="420" value={wide} onChange={e=>setWide(+e.target.value)}/></details></aside>}</div>}
  {page==='experiments'&&<Panel title="Saved experiments" tag="Local SQLite">{history.length?history.map(e=><div className="entry" key={e.id}><strong>{names[e.module]}</strong><code>{e.id.slice(0,8)}</code><span>{new Date(e.created).toLocaleString()}</span><button onClick={()=>restore(e.id)}>Reload and reproduce</button></div>):<p>No saved experiments yet. Run a calculation and choose Save experiment.</p>}</Panel>}
  {page==='benchmarks'&&bench&&<Panel title="Measured workloads" tag={bench.engine}>
    <div className="scroll"><table><thead><tr>
@@ -573,6 +662,10 @@ function App(){
  </Panel>}
  {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston path simulation offers full-truncation Euler and the martingale-corrected quadratic-exponential scheme. The scheme applies to simulated paths and terminal distributions. Merton uses exact grid transitions with lognormal jumps and flat diffusion volatility. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
  </main></div><footer><span><i className={health.ok?(busy?'dot running':'dot'):'dot offline'}/> {health.ok?(busy?'Computing':bundle?bundle.engine:health.engine):'Disconnected'}</span><span>{activeJob?`Active: ${names[activeJob.module]} (${activeJob.status})`:busy?`Active: ${modulePage?names[page as Module]:titles[page]} (running)`:'Tasks: Idle'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??health.version)}</span></footer>
- {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&groups[0])nav(groups[0])}}/>{groups.map(p=><button key={p} onClick={()=>nav(p)}>{titles[p]}</button>)}<button onClick={()=>setPalette(false)}>Close</button></dialog>}</div>
+ {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>{setQuery(e.target.value);setPaletteIdx(0)}} onKeyDown={e=>{
+   if(e.key==='ArrowDown'){e.preventDefault();setPaletteIdx(i=>Math.min(groups.length-1,i+1))}
+   else if(e.key==='ArrowUp'){e.preventDefault();setPaletteIdx(i=>Math.max(0,i-1))}
+   else if(e.key==='Enter'&&groups[paletteIdx]){nav(groups[paletteIdx]);closePalette()}
+ }}/>{groups.map((p,idx)=><button key={p} className={idx===paletteIdx?'palette-active':undefined} onClick={()=>{nav(p);closePalette()}}>{titles[p]}</button>)}<div className="palette-actions"><button type="button" onClick={()=>setReducedMotion(v=>!v)}>{reducedMotion?'Disable':'Enable'} reduced motion</button><button type="button" onClick={resetLayout}>Reset layout</button><button type="button" onClick={closePalette}>Close</button></div></dialog>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

@@ -850,14 +850,40 @@ def accept(page, url, screenshots):
     with page.expect_download() as download_greek:
         page.get_by_role("button", name="Export result").click()
     assert json.loads(download_greek.value.path().read_text(encoding="utf8"))["result"] == greeks
+    splitter = page.get_by_role("separator", name="Resize inspector pane")
+    initial_width = int(splitter.get_attribute("aria-valuenow"))
+    splitter.focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    resized_width = int(splitter.get_attribute("aria-valuenow"))
+    assert resized_width > initial_width
+    page.get_by_role("button", name="Save layout").click()
+    page.reload()
+    expect(page.get_by_role("heading", name="Hedging laboratory")).to_be_visible()
+    expect(page.get_by_role("separator", name="Resize inspector pane")).to_have_attribute("aria-valuenow", str(resized_width))
+
     page.get_by_role("button", name="Hide inspector").click()
     page.get_by_role("button", name="Save layout").click()
     page.reload()
     expect(page.get_by_role("heading", name="Hedging laboratory")).to_be_visible()
     expect(page.get_by_role("button", name="Show inspector")).to_be_visible()
+    page.keyboard.press("Alt+i")
+    expect(page.get_by_role("button", name="Hide inspector")).to_be_visible()
+
+    find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
+    find_btn.focus()
     page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="Command palette")).to_be_visible()
+    palette = page.get_by_role("dialog", name="Command palette")
+    expect(palette).to_be_visible()
+    palette.get_by_role("button", name="Enable reduced motion").click()
+    expect(page.locator("[data-reduced-motion='true']")).to_have_count(1)
     page.keyboard.press("Escape")
+    expect(palette).to_be_hidden()
+    assert page.evaluate("document.activeElement?.textContent?.includes('Find workspace')")
+    page.keyboard.press("Control+k")
+    palette.get_by_role("button", name="Disable reduced motion").click()
+    palette.get_by_role("button", name="Reset layout").click()
+    expect(page.get_by_role("heading", name="Heston stochastic volatility")).to_be_visible()
     assert not errors, errors
 
 
