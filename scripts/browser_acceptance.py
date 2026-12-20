@@ -798,8 +798,22 @@ def serve(port):
 
     server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning"))
 
+    def parent_disconnected():
+        # Poll without blocking. On some Windows hosts a thread blocked in a
+        # synchronous pipe read stalls the server's socket I/O.
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            available = ctypes.c_ulong()
+            handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+            alive = ctypes.windll.kernel32.PeekNamedPipe(handle, None, 0, None, ctypes.byref(available), None)
+            return not alive or available.value > 0
+        import select
+        return bool(select.select([sys.stdin], [], [], 0)[0])
+
     def stop_on_disconnect():
-        os.read(sys.stdin.fileno(), 1)
+        while not parent_disconnected():
+            time.sleep(.25)
         server.should_exit = True
 
     Thread(target=stop_on_disconnect, daemon=True).start()
