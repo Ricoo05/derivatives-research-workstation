@@ -319,6 +319,13 @@ def accept(page, url, screenshots):
     with urlopen(f"{url}/api/jobs/{submitted_job['id']}", timeout=5) as handle:
         assert json.loads(handle.read().decode("utf8"))["status"] == "cancelled"
     page.get_by_label("Pricing paths").fill("65536")
+    math_btn = page.get_by_role("button", name="Open math panel")
+    expect(math_btn).to_be_visible()
+    math_btn.click()
+    expect(page.get_by_role("heading", name="Governing equations")).to_be_visible()
+    expect(page.locator(".math-panel .katex").first).to_be_visible()
+    capture(page, screenshots / "pricing-math.png")
+    page.get_by_role("button", name="Hide math panel").click()
     capture(page, screenshots / "pricing.png")
 
     assert "fft" not in new["result"]
@@ -857,7 +864,8 @@ def accept(page, url, screenshots):
 def serve(port):
     from uvicorn import Config, Server
 
-    server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning"))
+    server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning",
+                           timeout_graceful_shutdown=2))
 
     def parent_disconnected():
         # Poll without blocking. On some Windows hosts a thread blocked in a

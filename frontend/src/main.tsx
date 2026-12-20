@@ -5,6 +5,7 @@ import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
 import {MarketSnapshotPanel} from './MarketSnapshotPanel';
+import {MathPanel} from './MathPanel';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -333,7 +334,7 @@ function App(){
    onError={msg=>setError(msg)}
   />
  </Panel></div>}
- {current&&<><div className="panels"><Views bundle={current}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
+ {current&&<><div className="panels"><Views bundle={current}/><MathPanel module={current.spec.module} settings={current.spec.settings}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
  {!current&&<p role="status">{busy?'Calculating research output…':'No result available.'}</p>}</article>
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
  {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}>{simulationModels.map(m=><option key={m} value={m}>{m}</option>)}</select></label>}

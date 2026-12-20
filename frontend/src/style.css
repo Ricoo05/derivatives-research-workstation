@@ -112,3 +112,15 @@ table.data-grid tbody tr.is-selected td{background:#213044;color:#f1f6fd}
 .market-csv-file label{display:inline-flex;align-items:center;gap:8px;font-size:11px;color:#bac6d3}
 .market-import-actions{display:flex;justify-content:flex-start}
 .market-import-actions .primary{width:auto;padding:0 14px;height:28px;margin-top:0}
+
+.math-panel .math-toggle{margin-left:8px;padding:2px 9px;height:22px;line-height:1;font-size:11px}
+.math-body{padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:12px;line-height:1.55}
+.math-lead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid #2b2d33}
+.math-badge{font:10px 'IBM Plex Mono',monospace;color:#86bca4;background:#16241f;border:1px solid #2f5143;padding:2px 8px;border-radius:3px}
+.math-equations{background:#0f1217;border:1px solid #2a313a;border-radius:3px;padding:8px 12px;overflow-x:auto}
+.math-body h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#9db0c7}
+.math-block{padding:4px 0;color:#e6ecf4}
+.math-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.math-grid ul{margin:0;padding-left:18px;color:#cfd7e3}
+.math-grid li{margin-bottom:4px}
+.math-grid p{margin:0 0 8px;padding:0;color:#cfd7e3}
