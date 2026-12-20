@@ -319,6 +319,35 @@ def accept(page, url, screenshots):
     with urlopen(f"{url}/api/jobs/{submitted_job['id']}", timeout=5) as handle:
         assert json.loads(handle.read().decode("utf8"))["status"] == "cancelled"
     page.get_by_label("Pricing paths").fill("65536")
+
+    page.get_by_role("combobox", name="MC Greeks").select_option("on")
+    status_pw, pw_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_pw == 200, pw_payload
+    expect(page.get_by_role("heading", name="Monte Carlo sensitivities")).to_be_visible()
+    mc_section = page.locator("section", has=page.get_by_role("heading", name="Monte Carlo sensitivities"))
+    gamma_row = mc_section.locator("tbody tr").filter(has=page.locator("td:first-child", has_text="Gamma"))
+    delta_row = mc_section.locator("tbody tr").filter(has=page.locator("td:first-child", has_text="Delta"))
+    expect(gamma_row).to_contain_text("Unavailable")
+    expect(gamma_row).to_contain_text("pathwise delta has a jump")
+    expect(delta_row).to_contain_text("±")
+
+    page.get_by_role("combobox", name="Estimator method").select_option("likelihood_ratio")
+    page.get_by_label("Sensitivity paths").fill("500000")
+    with page.expect_response(lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST") as lr_job:
+        page.get_by_role("button", name="Run calculation").click()
+    assert lr_job.value.status == 202
+    expect(page.get_by_role("button", name="Cancel calculation")).to_be_hidden(timeout=60000)
+    expect(page.locator("footer")).to_contain_text("Tasks: Idle", timeout=60000)
+    expect(gamma_row).to_contain_text("±")
+    capture(page, screenshots / "pricing-mc-greeks.png")
+    page.get_by_role("combobox", name="Exercise style").select_option("american")
+    status_mc_am, payload_mc_am = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_mc_am == 200, payload_mc_am
+    expect(page.get_by_role("heading", name="American option valuation")).to_be_visible()
+    page.get_by_role("combobox", name="Exercise style").select_option("european")
+    expect(page.get_by_role("combobox", name="MC Greeks")).to_have_value("off")
+    status_off, _ = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_off == 200
     math_btn = page.get_by_role("button", name="Open math panel")
     expect(math_btn).to_be_visible()
     math_btn.click()
@@ -899,10 +928,132 @@ def accept(page, url, screenshots):
     page.keyboard.press("Alt+i")
     expect(page.get_by_role("button", name="Hide inspector")).to_be_visible()
 
+    with urlopen(f"{url}/api/models", timeout=5) as handle:
+        models_catalog = json.loads(handle.read().decode("utf8"))
+    ext_by_name = {item["name"]: item for item in models_catalog.get("extensions", [])}
+    assert set(ext_by_name) == {"rates", "fx", "credit"}, ext_by_name
+    assert ext_by_name["rates"]["cap_models"] == ["black", "normal"]
+
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_init:
+        page.get_by_role("navigation").get_by_role("button", name="Rates & fixed income", exact=True).click()
+    assert rates_init.value.status == 200, rates_init.value.text()
+    expect(page.locator(".metadata")).to_contain_text("/api/rates/curve")
+    expect(page.get_by_role("heading", name="Zero & simple forward curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="Fixed-rate bond analytics")).to_be_visible()
+    expect(page.get_by_role("heading", name="Interest rate swap analytics")).to_be_visible()
+    expect(page.get_by_role("heading", name="Interest rate cap & floor")).to_be_visible()
+    expect(page.get_by_role("heading", name="Curve conventions and limitations")).to_be_visible()
+    rates_math = page.locator(".math-panel").get_by_role("button", name="Open math panel")
+    rates_math.click()
+    expect(page.locator(".math-panel .katex").first).to_be_visible()
+    expect(page.locator(".math-panel")).to_contain_text("1e-12")
+    expect(page.locator(".math-panel")).to_contain_text("1e-14")
+    page.locator(".math-panel").get_by_role("button", name="Hide math panel").click()
+    page.get_by_label("Quote rate 1").fill("0.045")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_edit:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_edit.value.status == 200, rates_edit.value.text()
+    expect(page.locator("section", has=page.get_by_role("heading", name="Bootstrap repricing check"))).to_contain_text("0.0450")
+    capture(page, screenshots / "rates.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.get_by_label("Quote rate 1").fill("-0.01")
+    page.get_by_label("Quote rate 2").fill("-0.01")
+    page.get_by_label("Quote rate 3").fill("-0.005")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_err:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_err.value.status == 422
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Zero & simple forward curve")).to_have_count(0)
+    page.get_by_role("combobox", name="Cap model").select_option("normal")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_normal:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_normal.value.status == 200
+    expect(page.get_by_role("alert")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Zero & simple forward curve")).to_be_visible()
+
+    with page.expect_response(lambda r: r.url.endswith("/api/fx/options") and r.request.method == "POST") as fx_init:
+        page.get_by_role("navigation").get_by_role("button", name="FX options & deltas", exact=True).click()
+    assert fx_init.value.status == 200, fx_init.value.text()
+    expect(page.locator(".metadata")).to_contain_text("/api/fx/options")
+    expect(page.get_by_role("heading", name="Garman–Kohlhagen valuation & delta conventions")).to_be_visible()
+    expect(page.get_by_role("heading", name="Strikes from delta")).to_be_visible()
+    expect(page.get_by_role("heading", name="At-the-money strikes")).to_be_visible()
+    expect(page.get_by_role("heading", name="Delta vs strike conventions")).to_be_visible()
+    expect(page.locator("section", has=page.get_by_role("heading", name="Strikes from delta"))).to_contain_text("Premium-adjusted forward")
+    expect(page.locator("section", has=page.get_by_role("heading", name="Delta vs strike conventions")).locator(".js-plotly-plot")).to_be_visible(timeout=15000)
+    page.locator(".math-panel").get_by_role("button", name="Open math panel").click()
+    expect(page.locator(".math-panel .katex").first).to_be_visible()
+    expect(page.locator(".math-panel")).to_contain_text("1e-12")
+    expect(page.locator(".math-panel")).to_contain_text("1e-9")
+    page.locator(".math-panel").get_by_role("button", name="Hide math panel").click()
+    page.get_by_role("combobox", name="Delta convention").select_option("premium_adjusted_spot")
+    page.get_by_label("FX volatility").fill("0.20")
+    with page.expect_response(lambda r: r.url.endswith("/api/fx/options") and r.request.method == "POST") as fx_update:
+        page.get_by_role("button", name="Price FX option").click()
+    assert fx_update.value.status == 200
+    expect(page.locator("section", has=page.get_by_role("heading", name="Garman–Kohlhagen valuation & delta conventions"))).to_contain_text("Selected delta (Premium-adjusted spot)")
+    capture(page, screenshots / "fx.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    with page.expect_response(lambda r: r.url.endswith("/api/credit/cds") and r.request.method == "POST") as credit_init:
+        page.get_by_role("navigation").get_by_role("button", name="Credit & CVA", exact=True).click()
+    assert credit_init.value.status == 200, credit_init.value.text()
+    expect(page.locator(".metadata")).to_contain_text("/api/credit/cds")
+    expect(page.get_by_role("heading", name="Piecewise-constant hazard curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="Survival probability curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="CDS valuation legs & repricing")).to_be_visible()
+    expect(page.get_by_role("heading", name="Credit valuation adjustment (CVA)")).to_be_visible()
+    page.locator(".math-panel").get_by_role("button", name="Open math panel").click()
+    expect(page.locator(".math-panel .katex").first).to_be_visible()
+    expect(page.locator(".math-panel")).to_contain_text("1e-11")
+    expect(page.locator(".math-panel")).to_contain_text("1e-13")
+    page.locator(".math-panel").get_by_role("button", name="Hide math panel").click()
+    page.get_by_label("Exposure profile CSV").fill("0,5;1000000\n2;25000")
+    page.get_by_role("button", name="Run credit analytics").first.click()
+    expect(page.get_by_role("alert")).to_contain_text("line 1")
+    expect(page.get_by_role("heading", name="Credit valuation adjustment (CVA)")).to_have_count(0)
+    page.get_by_label("Exposure profile CSV").fill("years,expected_exposure\n0, 0\n2, -100")
+    page.get_by_role("button", name="Run credit analytics").first.click()
+    expect(page.get_by_role("alert")).to_contain_text("line 3")
+    page.get_by_label("Exposure profile CSV").fill("years,expected_exposure\n0, 0\n2, 25000\n5, 18000\n10, 0")
+    with page.expect_response(lambda r: r.url.endswith("/api/credit/cds") and r.request.method == "POST") as credit_cva:
+        page.get_by_role("button", name="Run credit analytics").first.click()
+    assert credit_cva.value.status == 200
+    expect(page.get_by_role("alert")).to_have_count(0)
+    cva_payload = credit_cva.value.json()
+    assert cva_payload["cva"]["cva"] > 0
+    assert len(cva_payload["cva"]["contributions"]) == 3
+    expect(page.locator("section", has=page.get_by_role("heading", name="Credit valuation adjustment (CVA)"))).to_contain_text(f"{cva_payload['cva']['cva']:,.2f}")
+    capture(page, screenshots / "credit.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.get_by_role("button", name="Save layout").click()
+    with page.expect_response(lambda r: r.url.endswith("/api/credit/cds") and r.request.method == "POST") as credit_reloaded:
+        page.reload()
+    assert credit_reloaded.value.status == 200
+    expect(page.get_by_role("heading", name="Credit & CVA")).to_be_visible()
+    expect(page.get_by_role("heading", name="Credit valuation adjustment (CVA)")).to_be_visible()
+
     find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
     find_btn.focus()
     page.keyboard.press("Control+k")
     palette = page.get_by_role("dialog", name="Command palette")
+    expect(palette).to_be_visible()
+    palette.get_by_placeholder("Find a workspace…").fill("FX")
+    with page.expect_response(lambda r: r.url.endswith("/api/fx/options") and r.request.method == "POST") as fx_palette:
+        page.keyboard.press("Enter")
+    assert fx_palette.value.status == 200
+    expect(page.get_by_role("heading", name="Garman–Kohlhagen valuation & delta conventions")).to_be_visible()
+    find_btn.focus()
+    page.keyboard.press("Control+k")
     expect(palette).to_be_visible()
     palette.get_by_role("button", name="Enable reduced motion").click()
     expect(page.locator("[data-reduced-motion='true']")).to_have_count(1)

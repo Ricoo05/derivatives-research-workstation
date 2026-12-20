@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type CalibrationMethod,type CalibrationObjective,type HestonCalibrationSettings,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type CalibrationMethod,type CalibrationObjective,type HestonCalibrationSettings,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type MCSensitivityMethod,type MCSensitivityPayoff,type MCSensitivitySettings,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
@@ -8,15 +8,18 @@ import {MarketSnapshotPanel} from './MarketSnapshotPanel';
 import {MathPanel} from './MathPanel';
 import {ErrorBoundary} from './ErrorBoundary';
 import {Views,Panel} from './views';
+import {RatesView} from './RatesView';
+import {FXView} from './FXView';
+import {CreditView} from './CreditView';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import './style.css';
 
-type Page=Module|'experiments'|'benchmarks'|'methods';
-const titles={...names,experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
+type Page=Module|'rates'|'fx'|'credit'|'experiments'|'benchmarks'|'methods';
+const titles={...names,rates:'Rates & fixed income',fx:'FX options & deltas',credit:'Credit & CVA',experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
-const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','▤','▥','§'];
+const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','⌒','⇄','⊘','▤','▥','§'];
 const stressMatrixDefaults=[
  {name:'Equity selloff',spot_pct:-12,vol_points:8,rate_bps:-75},
  {name:'Rate repricing',spot_pct:-4,vol_points:3,rate_bps:125},
@@ -62,6 +65,7 @@ const hedgeComparisonFields=[
  {key:'paths',label:'Comparison paths',min:128,max:16384},
 ] as const;
 const sabrDefaults={beta:.5,initial_atm_scale:.24,initial_nu:.35,initial_rho:-.25};
+const mcSensitivityDefaults:MCSensitivitySettings={method:'pathwise',payoff:'vanilla',paths:200000,bump:0.01};
 const hestonCalibrationDefaults:HestonCalibrationSettings={objective:'price',method:'trf',starts:1,seed:0,holdout_every:0,max_evaluations:150};
 const objectiveLabels:Record<CalibrationObjective,string>={price:'Price',vega:'Vega-weighted',implied_vol:'Implied vol'};
 const methodLabels:Record<CalibrationMethod,string>={trf:'Trust region (TRF)',lm:'Levenberg–Marquardt',lbfgsb:'L-BFGS-B',nelder_mead:'Nelder–Mead'};
@@ -121,6 +125,7 @@ function App(){
  const paletteBtnRef=useRef<HTMLButtonElement>(null);
  activeJobRef.current=activeJob;
  const modulePage=page in names;
+ const inspectorPage=modulePage||page==='rates'||page==='fx'||page==='credit';
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
 
  function cleanupInFlight(cancelJobRemote:boolean){
@@ -174,8 +179,9 @@ function App(){
  cleanupInFlight(true);
  const id=++serial.current;setBusy(true);setError('');setNotice('');
  const marketId=p==='calibration'&&!s.sabr_calibration?(snapshotOverride!==undefined?snapshotOverride:selectedSnapshotId):null;
- const runBody={module:p,settings:s,...(marketId?{market_snapshot_id:marketId}:{})};
- const useJob=!saved&&shouldUseJob(p,s);
+ const effectiveSettings=p==='pricing'&&s.exercise_style==='american'&&s.mc_sensitivities?{...s,mc_sensitivities:null}:s;
+ const runBody={module:p,settings:effectiveSettings,...(marketId?{market_snapshot_id:marketId}:{})};
+ const useJob=!saved&&shouldUseJob(p,effectiveSettings);
  if(useJob){
   const controller=new AbortController();
   syncAbort.current=controller;
@@ -342,6 +348,7 @@ function App(){
  },[palette,page,inspector,wide,reducedMotion]);
  const set=<K extends keyof Settings>(k:K,v:Settings[K])=>setSettings(s=>s?{...s,[k]:v}:s);
  const fft=page==='pricing'&&!americanPricing?settings?.fft:null;
+ const mcSens=page==='pricing'&&!americanPricing?settings?.mc_sensitivities:null;
  const mertonWorkbench=page==='workbench'&&settings?.model==='Merton';
  const workbenchFields:NumericKey[]=mertonWorkbench?['spot','strike','vol']:primaryWorkbenchFields;
  const asian=page==='asian'?settings?.asian:null;
@@ -378,7 +385,7 @@ function App(){
      syncAbort.current=null;
      replay.current=saved;
      setSelectedSnapshotId(saved.spec.market_snapshot_id??null);
-     setSettings(saved.spec.settings);
+     setSettings(saved.spec.settings.exercise_style==='american'&&saved.spec.settings.mc_sensitivities?{...saved.spec.settings,mc_sensitivities:null}:saved.spec.settings);
      setBundle(undefined);
      nav(saved.spec.module);
    }catch(e){if(!controller.signal.aborted&&id===serial.current)setError(String(e))}
@@ -390,12 +397,49 @@ function App(){
  const hestonCatalog=models?.calibration.find(item=>item.model==='Heston');
  const calibrationObjectives=(hestonCatalog?.objectives??['price','vega','implied_vol']) as CalibrationObjective[];
  const calibrationMethods=(hestonCatalog?.optimizers??['trf','lm','lbfgsb','nelder_mead']) as CalibrationMethod[];
- const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
+ const ratesCatalog=models?.extensions?.find(item=>item.name==='rates');
+ const fxCatalog=models?.extensions?.find(item=>item.name==='fx');
+ const creditCatalog=models?.extensions?.find(item=>item.name==='credit');
+ const activeExtNames=models?.extensions?new Set<string>(models.extensions.map(e=>e.name)):null;
+ const visiblePages=pageKeys.filter(p=>!activeExtNames||(p!=='rates'&&p!=='fx'&&p!=='credit')||activeExtNames.has(p));
+ const extMeta=page==='rates'?{label:'Rates & fixed income',endpoint:ratesCatalog?.endpoint??'/api/rates/curve'}
+  :page==='fx'?{label:'FX options & deltas',endpoint:fxCatalog?.endpoint??'/api/fx/options'}
+  :page==='credit'?{label:'Credit & CVA',endpoint:creditCatalog?.endpoint??'/api/credit/cds'}:null;
+ const groups=visiblePages.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
- <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
- <main id="main-workspace" tabIndex={-1}><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button aria-expanded={inspector} onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
- <div className="metadata"><span className="dot"/> {provenanceLabel} <span>·</span> {displaySnapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>}</div>
+ <div className="shell"><nav aria-label="Workspaces">{visiblePages.map(p=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[pageKeys.indexOf(p)]}</button>)}</nav>
+ <main id="main-workspace" tabIndex={-1}><div className="title"><h1>{titles[page]}</h1>{inspectorPage&&<button aria-expanded={inspector} onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
+ <div className="metadata"><span className="dot"/> {extMeta?extMeta.label:provenanceLabel} <span>·</span> {extMeta?extMeta.endpoint:displaySnapshotId}{!extMeta&&(snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>)}</div>
  {error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}
+ {page==='rates'&&<ErrorBoundary onReset={()=>setPage('workbench')}><RatesView
+  inspector={inspector}
+  wide={wide}
+  setWide={setWide}
+  startSplitResize={startSplitResize}
+  onError={setError}
+  onBusy={setBusy}
+  instruments={ratesCatalog?.instruments}
+  analytics={ratesCatalog?.analytics}
+  capModels={ratesCatalog?.cap_models}
+ /></ErrorBoundary>}
+ {page==='fx'&&<ErrorBoundary onReset={()=>setPage('workbench')}><FXView
+  inspector={inspector}
+  wide={wide}
+  setWide={setWide}
+  startSplitResize={startSplitResize}
+  onError={setError}
+  onBusy={setBusy}
+  conventions={fxCatalog?.conventions}
+ /></ErrorBoundary>}
+ {page==='credit'&&<ErrorBoundary onReset={()=>setPage('workbench')}><CreditView
+  inspector={inspector}
+  wide={wide}
+  setWide={setWide}
+  startSplitResize={startSplitResize}
+  onError={setError}
+  onBusy={setBusy}
+  analytics={creditCatalog?.analytics}
+ /></ErrorBoundary>}
  {modulePage&&<div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}><article>
  {page==='calibration'&&!sabr&&<div className="panels market-section"><Panel wide title="Market snapshot & CSV import" tag={selectedSnapshotDetail?selectedSnapshotDetail.provenance:'Synthetic simulation data'}>
   <MarketSnapshotPanel
@@ -441,7 +485,10 @@ function App(){
      <option value="qe_m">QE-M</option>
    </select>
  </label>}
- {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}>{exerciseStyles.map(style=><option key={style} value={style}>{style==='american'?'American':'European'}</option>)}</select></label>}
+ {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>{
+   const style=e.target.value==='american'?'american':'european';
+   setSettings(current=>current?{...current,exercise_style:style,...(style==='american'?{mc_sensitivities:null}:{})}:current);
+ }}>{exerciseStyles.map(style=><option key={style} value={style}>{style==='american'?'American':'European'}</option>)}</select></label>}
  {['workbench','pricing','hedging','basket','asian','barrier','lookback'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'||page==='lookback'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>{
    const call=e.target.value==='Call';
    setSettings(current=>{
@@ -650,8 +697,30 @@ function App(){
      <label>Damping<input type="number" required min=".2" max="4" step="any"
        value={Number.isFinite(fft.damping)?fft.damping:''}
        onChange={e=>set('fft',{...fft,damping:e.target.valueAsNumber})}/></label>
-     {fft.model==='Heston'&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
+     {(fft.model==='Heston')&&hp.map(k=><label key={k}>{fields[k]}<input type="number" required step="any"
        value={Number.isFinite(settings[k])?settings[k]:''} onChange={e=>set(k,e.target.valueAsNumber)}/></label>)}
+   </>}
+ </fieldset>}
+ {page==='pricing'&&!americanPricing&&<fieldset><legend>Monte Carlo Greeks</legend>
+   <label>MC Greeks<select value={mcSens?'on':'off'} onChange={e=>set('mc_sensitivities',e.target.value==='on'?mcSensitivityDefaults:null)}>
+     <option value="off">Off</option><option value="on">On</option>
+   </select></label>
+   {mcSens&&<>
+     <label>Estimator method<select value={mcSens.method} onChange={e=>set('mc_sensitivities',{...mcSens,method:e.target.value as MCSensitivityMethod})}>
+       <option value="pathwise">Pathwise</option>
+       <option value="likelihood_ratio">Likelihood ratio</option>
+       <option value="finite_difference">Finite difference</option>
+     </select></label>
+     <label>Payoff<select value={mcSens.payoff} onChange={e=>set('mc_sensitivities',{...mcSens,payoff:e.target.value as MCSensitivityPayoff})}>
+       <option value="vanilla">Vanilla</option>
+       <option value="digital">Digital</option>
+     </select></label>
+     <label>Sensitivity paths<input type="number" required min="1000" max="2000000" step="2"
+       value={Number.isFinite(mcSens.paths)?mcSens.paths:''}
+       onChange={e=>set('mc_sensitivities',{...mcSens,paths:e.target.valueAsNumber})}/></label>
+     {mcSens.method==='finite_difference'&&<label>Relative bump<input type="number" required min="0.00001" max="0.2" step="any"
+       value={Number.isFinite(mcSens.bump)?mcSens.bump:''}
+       onChange={e=>set('mc_sensitivities',{...mcSens,bump:e.target.valueAsNumber})}/></label>}
    </>}
  </fieldset>}
  {(mertonWorkbench||fft?.model==='Merton'||hedgeComparison)&&<fieldset><legend>Merton jumps</legend>

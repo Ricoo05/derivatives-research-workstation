@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {num} from './types';
 
 export interface GridColumn<Row>{
@@ -9,6 +9,7 @@ export interface GridColumn<Row>{
  decimals?:number;
  value:(row:Row,index:number)=>string|number|null|undefined;
  format?:(val:string|number|null|undefined,row:Row)=>string;
+ render?:(row:Row,index:number)=>ReactNode;
 }
 
 export interface GridSummaryMetric<Row>{
@@ -540,7 +541,7 @@ export function DataGrid<Row>({
        aria-selected={isSelected}
        className={isSelected?'is-selected':undefined}
        onClick={e=>{
-        if((e.target as HTMLElement).closest('input,button,a'))return;
+        if((e.target as HTMLElement).closest('input,select,button,a'))return;
         toggleRow(item.id);
        }}
       >
@@ -555,7 +556,7 @@ export function DataGrid<Row>({
        {visibleColumns.map(col=>{
         const raw=col.value(item.row,item.index);
         const alignClass=col.align==='left'?'col-left':'col-right';
-        return <td key={col.key} className={alignClass}>{formatCell(col,raw,item.row)}</td>;
+        return <td key={col.key} className={alignClass}>{col.render?col.render(item.row,item.index):formatCell(col,raw,item.row)}</td>;
        })}
       </tr>;
      })}
