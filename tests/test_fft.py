@@ -24,9 +24,13 @@ def test_bsm_grid_refinement_and_alias_guard():
     strikes = [82, 91.2, 96.7, 99.8, 102.7, 108.2, 117]
     args = .05, .04, .01, .23, True
     target = np.array([price(Contract(100, k, *args)) for k in strikes])
-    errors = [np.max(np.abs(bsm_fft(100, strikes, *args, n=n) - target)) for n in (2048, 4096, 8192, 16384)]
+    # The convergence study disables the interpolation guard to observe coarse grids.
+    errors = [np.max(np.abs(bsm_fft(100, strikes, *args, n=n, interpolation_tolerance=None) - target))
+              for n in (2048, 4096, 8192, 16384)]
     assert all(right < left for left, right in zip(errors, errors[1:]))
     assert errors[-1] < 1e-6
+    with pytest.raises(ValueError, match="interpolation error"):
+        bsm_fft(100, strikes, *args, n=2048)
     with pytest.raises(ValueError, match="arbitrage bounds"):
         bsm_fft(100, strikes, *args, n=512)
     with pytest.raises(ValueError, match="alias bound"):
@@ -84,3 +88,39 @@ def test_payoff_limits_and_input_rejections():
         bsm_fft(100, [100], 1., .04, .01, .2, n=3600)
     with pytest.raises(ValueError, match="finite inputs"):
         bsm_fft(100, [np.nan], 1., .04, .01, .2)
+
+
+SHORT_STRIKES = np.linspace(95., 105., 5)
+
+
+@pytest.mark.parametrize("solver,model", [
+    (bsm_fft, (.2,)),
+    (heston_fft, ((2., .04, .5, -.7, .04),)),
+])
+def test_short_maturity_interpolation_is_rejected_not_returned(solver, model):
+    # At one day the log-strike spacing of n=8192 is comparable to sigma*sqrt(t).
+    # The spline error was about 6e-4 per 100 of spot and was returned silently.
+    with pytest.raises(ValueError, match="interpolation error"):
+        solver(100, SHORT_STRIKES, 1/365, 0, 0, *model)
+    legacy = solver(100, SHORT_STRIKES, 1/365, 0, 0, *model, interpolation_tolerance=None)
+    assert np.all(np.isfinite(legacy))
+
+
+def test_short_maturity_with_finer_strike_spacing_is_accurate():
+    target = [price(Contract(100, k, 1/365, 0, 0, .2, True)) for k in SHORT_STRIKES]
+    got = bsm_fft(100, SHORT_STRIKES, 1/365, 0, 0, .2, n=131072)
+    np.testing.assert_allclose(got, target, atol=1e-6, rtol=0)
+    heston_target = heston_calls(100, SHORT_STRIKES, 1/365, 0, 0, (2., .04, .5, -.7, .04))
+    heston_got = heston_fft(100, SHORT_STRIKES, 1/365, 0, 0, (2., .04, .5, -.7, .04), n=131072)
+    np.testing.assert_allclose(heston_got, heston_target, atol=1e-6, rtol=0)
+
+
+def test_guard_leaves_accurate_prices_unchanged():
+    args = 100, STRIKES, 1., .035, .012, .23
+    np.testing.assert_array_equal(bsm_fft(*args), bsm_fft(*args, interpolation_tolerance=None))
+
+
+@pytest.mark.parametrize("tolerance", [0., -1e-6, np.nan, np.inf])
+def test_invalid_interpolation_tolerance(tolerance):
+    with pytest.raises(ValueError, match="Interpolation tolerance"):
+        bsm_fft(100, [100.], 1., .04, .01, .2, interpolation_tolerance=tolerance)
