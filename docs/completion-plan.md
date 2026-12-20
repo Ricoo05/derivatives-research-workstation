@@ -11,10 +11,10 @@ The full master scope is estimated at 65–70% complete. This estimate is provis
 | Participant | Initial responsibility | Write scope | Acceptance |
 | --- | --- | --- | --- |
 | Codex | Backend and release integration, requirements tracking, combined verification | Backend, Python, tests, CI and shared documentation | Independent references, regression and API tests, deployment and actual CI evidence |
-| Claude | Independent numerical and requirements audit | Its own external audit report only initially | Reproductions, severity, source locations, mandatory versus advanced gaps |
+| Claude | Independent numerical and requirements audit | Numerical audit report, Heston and FFT modules, and targeted tests | Reproductions, severity, source locations, mandatory versus advanced gaps |
 | Antigravity | Portfolio grid and workstation interaction | `frontend/**`, `scripts/browser_acceptance.py` in its assigned branch | TypeScript, frontend build, keyboard and browser interaction with actual backend, five viewports |
 
-Claude acknowledged the baseline and accepted the read-only audit. Antigravity acceptance remains pending. Existing Nexus bridge health is dated evidence and does not establish a fresh FINOS handshake.
+Claude and Antigravity each acknowledged the same baseline and accepted their separate roles in the Nexus mailbox. Claude completed the independent audit and identified inaccurate short-maturity Heston prices and missing FFT cutoff diagnostics. Claude is correcting both in its numerical worktree. Antigravity is implementing the portfolio grid in its frontend worktree.
 
 ## Communication and integration
 

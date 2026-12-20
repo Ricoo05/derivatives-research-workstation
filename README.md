@@ -34,6 +34,12 @@ Open [the workstation](http://127.0.0.1:8000) or [the API schema](http://127.0.0
 
 With Docker running Linux containers, run `docker compose up --build --wait` and open the same workstation URL. Compose binds the app to loopback and stores experiments in a named volume that survives `docker compose down`. The image requires the C++ engine, runs as an unprivileged user, and serves the compiled frontend through FastAPI.
 
+## Run a background calculation
+
+Submit the same JSON body accepted by `POST /api/run` to `POST /api/jobs`. The service returns HTTP 202 with a job ID. Read the job with `GET /api/jobs/{id}` or subscribe to `GET /api/jobs/{id}/events` for status changes. A successful job includes the same payload as `/api/run`. Use `DELETE /api/jobs/{id}` to cancel pending or active work. Cancellation of active work may briefly report `cancelling` while the service stops the calculation process. A connected event stream ends on success, failure or cancellation.
+
+The service runs one background calculation at a time. `FINOS_JOB_LIMIT` caps active and pending jobs combined (default 8). A full queue returns HTTP 429. `FINOS_JOB_TIMEOUT` sets the execution limit in seconds (default 180). These limits apply to background jobs. The existing synchronous API and experiment history continue to work. The SQLite database stores queued jobs and completed outputs. Pending work resumes after restart. An interrupted calculation is recorded as failed because the original process cannot be resumed. Run one service process per database. The event stream reports lifecycle states. Individual numerical algorithms do not emit percentage estimates.
+
 ## Examine a European option
 
 ```python

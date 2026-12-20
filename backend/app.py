@@ -1,18 +1,40 @@
-from contextlib import closing
+import asyncio
+from contextlib import asynccontextmanager, closing
 from datetime import datetime,timezone
 import json,os,sqlite3,uuid
 from pathlib import Path
 from time import perf_counter
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
+from .jobs import JobQueue, JobView, QueueFull, TERMINAL
 from .schemas import Run
 from .workflows import snapshot,execute
 
 ROOT=Path(__file__).resolve().parents[1]
-app=FastAPI(title="FINOS Core research workstation",version="0.1.2")
+def database_path():
+    return Path(os.environ.get("FINOS_DB", ROOT / ".local" / "experiments.db"))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    queue = JobQueue(database_path(), max_pending=int(os.getenv("FINOS_JOB_LIMIT", "8")),
+                     timeout=int(os.getenv("FINOS_JOB_TIMEOUT", "180")))
+    with queue.serve():
+        app.state.jobs = queue
+        try:
+            yield
+        finally:
+            del app.state.jobs
+
+
+app = FastAPI(title="FINOS Core research workstation", version="0.1.2", lifespan=lifespan)
+
+
 def db():
-    path=Path(os.environ.get("FINOS_DB",ROOT/".local"/"experiments.db"))
+    path = database_path()
     path.parent.mkdir(exist_ok=True,parents=True)
     con=sqlite3.connect(path,timeout=5)
     con.execute("CREATE TABLE IF NOT EXISTS experiments(id TEXT PRIMARY KEY,created TEXT NOT NULL,payload TEXT NOT NULL)")
@@ -58,6 +80,51 @@ def run(spec:Run):
         if spec.settings.american_mc is not None:
             engine = "SciPy PDE · NumPy Monte Carlo"
     return dict(spec=spec.model_dump(),result=result,engine=engine,version=app.version,seconds=perf_counter()-start)
+
+def job_or_404(job: JobView | None):
+    if job is None:
+        raise HTTPException(404, "Unknown calculation job")
+    return job
+
+
+@app.post("/api/jobs", response_model=JobView, status_code=202)
+def submit_job(spec: Run, request: Request):
+    try:
+        return request.app.state.jobs.submit(spec)
+    except QueueFull as exc:
+        raise HTTPException(429, "Calculation queue is full") from exc
+
+
+@app.get("/api/jobs/{uid}", response_model=JobView)
+def job_status(uid: str, request: Request):
+    return job_or_404(request.app.state.jobs.get(uid))
+
+
+@app.delete("/api/jobs/{uid}", response_model=JobView)
+def cancel_job(uid: str, request: Request):
+    return job_or_404(request.app.state.jobs.cancel(uid))
+
+
+@app.get("/api/jobs/{uid}/events", response_class=StreamingResponse)
+async def job_events(uid: str, request: Request):
+    queue = request.app.state.jobs
+    initial = job_or_404(await run_in_threadpool(queue.get, uid))
+
+    async def events():
+        job = initial
+        last_status = None
+        while not await request.is_disconnected():
+            if job.status != last_status:
+                yield f"event: job\ndata: {job.model_dump_json()}\n\n"
+                last_status = job.status
+            if job.status in TERMINAL:
+                return
+            await asyncio.sleep(0.25)
+            job = await run_in_threadpool(queue.get, uid)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
 
 @app.post("/api/experiments",status_code=201)
 def save(spec:Run):
