@@ -2,7 +2,7 @@
 
 ## Verified baseline
 
-Coordination resumed on 20 December 2026 from commit `1df3d1afe8c9b346742b9007f80e70dca853da3a`, version 0.1.2. Preserve the separate original checkout and its unfinished work. The saved checkpoint records 317 native Linux tests, 296 portable tests with 21 QuantLib skips, 15 executable notebooks and browser acceptance at five viewport sizes. These are prior results, not new executions.
+Coordination resumed on 20 December 2026 from commit `1df3d1afe8c9b346742b9007f80e70dca853da3a`, version 0.1.2. Preserve the separate original checkout and its unfinished work. The saved checkpoint records 317 native Linux tests, 296 portable tests with 21 QuantLib skips, 15 executable notebooks and browser acceptance at five viewport sizes. These are prior results. A fresh portable baseline run in the integration worktree passed 296 tests with 21 live QuantLib skips and two dependency warnings in 30.85 seconds. Command settings were FINOS_ENGINE=numpy, PYTHONPATH pointing to the checkout Python package, and pytest -p no:hypothesispytest -q --disable-warnings.
 
 The full master scope is estimated at 65–70% complete. This estimate is provisional until the requirements audit. Tests passed do not establish feature completion. Optional institutional extensions must follow validated primary engines.
 
