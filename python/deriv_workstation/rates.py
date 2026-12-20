@@ -125,7 +125,12 @@ def bootstrap(instruments):
             def error(log_d):
                 trial = Curve(tuple(times + [item.maturity]), tuple(discounts + [exp(log_d)]))
                 return par_swap_rate(trial, item.maturity, item.frequency) - item.rate
-            value = exp(brentq(error, -20, 5, xtol=1e-15, rtol=1e-15))
+            try:
+                value = exp(brentq(error, -20, 5, xtol=1e-15, rtol=1e-15))
+            except ValueError as exc:
+                raise ValueError(f"The {item.maturity:g}-year swap rate {item.rate:.4%} cannot be matched by any "
+                                 "positive discount factor given the earlier quotes. Check that the quotes "
+                                 "form a sensible curve.") from exc
         else:
             raise ValueError("Instruments must be deposits or swaps")
         times.append(item.maturity)
@@ -170,8 +175,13 @@ def bond_yield(price, maturity, coupon, frequency=2, face=100.):
         raise ValueError("Price must be positive and finite")
 
     def error(y):
-        return float(np.sum(flows*(1 + y/frequency)**(-frequency*times))) - price
-    return brentq(error, -frequency + 1e-9, 10., xtol=1e-14)
+        with np.errstate(over="ignore", invalid="ignore"):
+            return float(np.sum(flows*(1 + y/frequency)**(-frequency*times))) - price
+    low, high = -frequency + 1e-9, 10.
+    values = [error(low), error(high)]
+    if not np.all(np.isfinite(values)) or values[0]*values[1] > 0:
+        raise ValueError(f"No yield between {low:.0%} and {high:.0%} reproduces a price of {price:g}")
+    return brentq(error, low, high, xtol=1e-14)
 
 
 def bond_risk(maturity, coupon, ytm, frequency=2, face=100.):

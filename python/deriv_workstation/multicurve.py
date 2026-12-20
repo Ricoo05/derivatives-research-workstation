@@ -115,7 +115,11 @@ def _solve_pillar(build, pillars, discounts, pillar, target):
     """Find the log discount factor at a new pillar that zeroes target(curve)."""
     def error(log_d):
         return target(build(pillars + [pillar], discounts + [exp(log_d)]))
-    return exp(brentq(error, -15, 3, xtol=1e-15, rtol=1e-15))
+    try:
+        return exp(brentq(error, -15, 3, xtol=1e-15, rtol=1e-15))
+    except ValueError as exc:
+        raise ValueError(f"The quote maturing {pillar.isoformat()} cannot be matched by any positive discount "
+                         "factor given the earlier quotes. Check that the quotes form a sensible curve.") from exc
 
 
 def bootstrap_ois(reference, quotes, conv=Conventions()):
