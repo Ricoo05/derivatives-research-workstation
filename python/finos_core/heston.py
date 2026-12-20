@@ -1,4 +1,4 @@
-"""Stable-ratio Heston characteristic function and fixed Gauss-Legendre inversion."""
+"""Stable-ratio Heston characteristic function and composite Gauss-Legendre inversion."""
 from functools import lru_cache
 from time import perf_counter
 import numpy as np
@@ -59,43 +59,80 @@ def _forward_cf(z, t, params):
     return np.exp(kappa*theta/(xi*xi)*constant + variance_term*v0)
 
 
-# Bound on the discarded Fourier tail per unit of forward and strike notional.
+# Target for the estimated Fourier tail beyond the cutoff, per unit of forward and strike.
 TAIL_TOLERANCE = 1e-10
-# Largest Gauss-Legendre rule the automatic range extension may use.
-MAX_ORDER = 1 << 15
+# Largest change between a rule and the rule with panels of half the width, relative to the price scale.
+ORDER_TOLERANCE = 1e-9
+# Largest total node count of the composite rule. A caller's single-panel order may not exceed MAX_PANEL_ORDER.
+MAX_ORDER = 1 << 16
+MAX_PANEL_ORDER = 2048
 _DOUBLINGS = np.exp2(np.arange(40))
 
 
-def _extended_rule(order, cutoff, t, params):
-    """Double the integration range at fixed node density until the tail is negligible.
+def _composite(order, cutoff, panels):
+    """Repeat an order-point Gauss-Legendre rule on equal panels of [0, cutoff].
 
-    For decreasing |phi|, the integral of |phi(u)|/u over [c, inf) is at most
-    log(2) * sum_k |phi(c 2^k)|. Both the P1 and P2 integrands are bounded this way.
-    Where the default range already meets the bound the rule is unchanged.
+    One panel is the original rule nodes(order, cutoff). More panels keep the
+    node generation cost of a single order-point rule.
+    """
+    x, w = nodes(order, cutoff/panels)
+    offsets = np.arange(panels)*(cutoff/panels)
+    return (offsets[:, None] + x).ravel(), np.tile(w, panels)
+
+
+def _extended_rule(order, cutoff, t, params):
+    """Return panels and range after doubling the range at fixed node density.
+
+    The range doubles, one panel at a time, until the tail estimate
+    log(2) * sum_k |phi(c 2^k)| / pi over dyadic samples beyond c is below
+    TAIL_TOLERANCE. It bounds the discarded integral of |phi(u)|/u only where
+    |phi| is nonincreasing beyond c. That condition is checked on the same samples,
+    and the range keeps growing while it fails. This is numerical evidence, not a
+    proof. Heston |phi| decays like a Gaussian at moderate u and exponentially for
+    large u when vol of vol is positive. Prices are also checked against the
+    no-arbitrage bounds. Where the default range meets the target the rule is unchanged.
     """
     edges = cutoff*_DOUBLINGS
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         magnitude = np.maximum(np.abs(_forward_cf(edges-1j, t, params)),
                                np.abs(_forward_cf(edges.astype(complex), t, params)))
     magnitude = np.where(np.isfinite(magnitude), magnitude, np.inf)
-    # tails[j] bounds the integral beyond the j-th doubled cutoff.
+    # tails[j] estimates the integral beyond the j-th doubled cutoff.
     tails = np.log(2)*np.cumsum(magnitude[::-1])[::-1]/np.pi
+    # rising[j] is true when |phi| increases anywhere among the samples from j on.
+    rising = np.r_[np.maximum.accumulate((np.diff(magnitude) > 0)[::-1])[::-1], False]
     for doubling, tail in enumerate(tails[:-1]):
-        if tail <= TAIL_TOLERANCE:
-            return order << doubling, cutoff*2**doubling, float(tail)
+        if tail <= TAIL_TOLERANCE and not rising[doubling]:
+            return 1 << doubling, cutoff*2**doubling, float(tail)
         if order << (doubling+1) > MAX_ORDER:
             break
     raise ValueError("Heston characteristic function decays too slowly for Fourier inversion "
                      "at this maturity and parameter set")
 
 
+def _inversion(forward, strikes, t, params, order, cutoff, panels):
+    u,w=_composite(order,cutoff,panels)
+    phase=np.exp(1j*np.outer(np.log(forward/strikes),u))/(1j*u)
+    p1=.5+(phase*_forward_cf(u-1j,t,params)).real@w/np.pi
+    p2=.5+(phase*_forward_cf(u,t,params)).real@w/np.pi
+    return forward*p1-strikes*p2
+
+
 def heston_calls(s,strikes,t,r,q,params,order=128,cutoff=180):
     """Price European calls by Gauss-Legendre inversion of the Heston characteristic function.
 
-    order and cutoff are the minimum rule. At short maturities the characteristic
-    function decays slowly, so the range is doubled at the same node density until
-    the truncated tail is below TAIL_TOLERANCE. Prices outside the no-arbitrage
-    bounds raise ValueError instead of being returned.
+    order and cutoff define the minimum rule: order points on [0, cutoff], order at
+    most MAX_PANEL_ORDER. The range grows in panels of that width until the
+    estimated truncated tail is below TAIL_TOLERANCE, which matters at short
+    maturities. Each panel is then split in half until two successive rules
+    agree within ORDER_TOLERANCE of max(F, K). This resolves the phase oscillation
+    for strikes far from the forward. The coarser rule of the agreeing pair is
+    returned, so results that were already resolved are unchanged. A rule that
+    cannot meet either target within MAX_ORDER total nodes raises ValueError.
+
+    Clipping policy: prices within 1e-8 of max(S e^{-qt}, K e^{-rt}) outside the
+    European bounds max(S e^{-qt} - K e^{-rt}, 0) <= C <= S e^{-qt} are rounding
+    and are clipped onto the bounds. Larger violations raise ValueError.
     """
     _validate_parameters(params)
     strikes=np.atleast_1d(strikes).astype(float)
@@ -103,21 +140,32 @@ def heston_calls(s,strikes,t,r,q,params,order=128,cutoff=180):
             or strikes.ndim!=1 or not strikes.size or not np.isfinite(strikes).all()
             or np.any(strikes<=0) or not isinstance(order,(int,np.integer)) or order<2):
         raise ValueError("Invalid Heston parameters")
-    order,cutoff,_=_extended_rule(int(order),float(cutoff),t,params)
-    u,w=nodes(order,cutoff)
+    if order>MAX_PANEL_ORDER:
+        raise ValueError(f"Heston quadrature order must not exceed {MAX_PANEL_ORDER}")
+    order=int(order)
+    panels,cutoff,_=_extended_rule(order,float(cutoff),t,params)
     forward=s*np.exp((r-q)*t)
-    phase=np.exp(1j*np.outer(np.log(forward/strikes),u))/(1j*u)
-    p1=.5+(phase*_forward_cf(u-1j,t,params)).real@w/np.pi
-    p2=.5+(phase*_forward_cf(u,t,params)).real@w/np.pi
-    calls=np.exp(-r*t)*(forward*p1-strikes*p2)
+    scale=np.maximum(forward,strikes)
+    undiscounted=_inversion(forward,strikes,t,params,order,cutoff,panels)
+    while True:
+        if 2*panels*order>MAX_ORDER:
+            raise ValueError("Heston Fourier inversion did not converge within the quadrature limit. "
+                             "Strikes may be too far from the forward.")
+        panels*=2
+        finer=_inversion(forward,strikes,t,params,order,cutoff,panels)
+        if np.all(np.abs(finer-undiscounted)<=ORDER_TOLERANCE*scale):
+            break
+        undiscounted=finer
+    calls=np.exp(-r*t)*undiscounted
     if not np.isfinite(calls).all():
         raise ValueError("Heston transform exceeds numerical range")
     prepaid=s*np.exp(-q*t)
     discounted=strikes*np.exp(-r*t)
+    lower=np.maximum(prepaid-discounted,0)
     slack=1e-8*np.maximum(prepaid,discounted)
-    if np.any(calls<np.maximum(prepaid-discounted,0)-slack) or np.any(calls>prepaid+slack):
-        raise ValueError("Heston Fourier prices violate no-arbitrage bounds. Increase the quadrature order.")
-    return calls
+    if np.any(calls<lower-slack) or np.any(calls>prepaid+slack):
+        raise ValueError("Heston Fourier prices violate no-arbitrage bounds")
+    return np.clip(calls,lower,prepaid)
 
 def surface(s,strikes,tenors,r,q,params):
     strikes,tenors=_quote_grid(strikes,tenors)

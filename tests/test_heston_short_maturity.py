@@ -53,15 +53,49 @@ def test_slowly_decaying_corner_of_the_parameter_box():
 
 
 def test_default_rule_is_unchanged_where_the_tail_is_already_negligible():
-    order, cutoff, tail = _extended_rule(128, 180., 1., (2., .04, .35, -.65, .05))
-    assert (order, cutoff) == (128, 180.) and tail <= heston.TAIL_TOLERANCE
-    order, cutoff, _ = _extended_rule(128, 180., 1/365, (1., .04, 1e-4, 0., .04))
-    assert order > 128 and cutoff > 180 and order/cutoff == 128/180
+    panels, cutoff, tail = _extended_rule(128, 180., 1., (2., .04, .35, -.65, .05))
+    assert (panels, cutoff) == (1, 180.) and tail <= heston.TAIL_TOLERANCE
+    panels, cutoff, _ = _extended_rule(128, 180., 1/365, (1., .04, 1e-4, 0., .04))
+    assert panels > 1 and cutoff == 180.*panels
+
+
+def test_resolved_default_prices_are_bit_identical_to_the_single_rule():
+    strikes = np.array([80., 95., 110., 125.])
+    params = (2., .04, .35, -.65, .05)
+    u, w = heston.nodes(128, 180)
+    forward = 100*np.exp((.035-.012))
+    phase = np.exp(1j*np.outer(np.log(forward/strikes), u))/(1j*u)
+    p1 = .5 + (phase*heston._forward_cf(u-1j, 1., params)).real@w/np.pi
+    p2 = .5 + (phase*heston._forward_cf(u, 1., params)).real@w/np.pi
+    np.testing.assert_array_equal(heston_calls(100, strikes, 1., .035, .012, params),
+                                  np.exp(-.035)*(forward*p1-strikes*p2))
+
+
+@pytest.mark.parametrize("t", [.02, .25, 1., 5.])
+def test_far_strikes_match_black_scholes_limit(t):
+    # |log(F/K)| near 3 needs more nodes per unit frequency than the default rule.
+    # With t=.25 the single rule was off by 1.4e-2.
+    strikes = np.array([5., 20., 50., 80., 125., 200., 500., 2000.])
+    got = heston_calls(100, strikes, t, .03, .01, (1., .04, 1e-6, 0., .04))
+    error = np.abs(got - _bsm_calls(100, strikes, t, .03, .01, .2))
+    assert np.all(error <= 1e-8*np.maximum(100, strikes))
+
+
+def test_prices_lie_within_european_bounds():
+    strikes = np.array([5., 50., 100., 200., 2000.])
+    calls = heston_calls(100, strikes, .5, .03, .01, (2., .04, .35, -.65, .05))
+    prepaid, discounted = 100*np.exp(-.01*.5), strikes*np.exp(-.03*.5)
+    assert np.all(calls >= np.maximum(prepaid-discounted, 0)) and np.all(calls <= prepaid)
+
+
+def test_caller_order_above_panel_limit_is_rejected():
+    with pytest.raises(ValueError, match="must not exceed"):
+        heston_calls(100, [100.], 1., .03, 0, (2., .04, .35, -.65, .05), order=heston.MAX_PANEL_ORDER+1)
 
 
 def test_truncated_transform_is_rejected_not_returned(monkeypatch):
     # Reproduce the previous fixed rule. Its negative call must now raise.
-    monkeypatch.setattr(heston, "_extended_rule", lambda order, cutoff, t, params: (order, cutoff, 0.))
+    monkeypatch.setattr(heston, "_extended_rule", lambda order, cutoff, t, params: (1, cutoff, 0.))
     with pytest.raises(ValueError, match="no-arbitrage bounds"):
         heston_calls(100, [99., 100., 101.], 1/252, 0, 0, (1., .0025, 1e-4, 0., .0025))
 
