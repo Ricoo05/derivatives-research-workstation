@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 import json,os,sqlite3,uuid
 from pathlib import Path
 from time import perf_counter
+from typing import get_args
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
 from .market_data import ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot, store_snapshot
-from .schemas import Run
+from .schemas import FFTSettings, Module, Run, Settings
 from .workflows import snapshot,execute
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -47,6 +48,22 @@ def get_snapshot(): return snapshot()
 
 @app.get("/api/health")
 def health(): return dict(engine=ENGINE,version=app.version)
+
+@app.get("/api/models")
+def model_catalog():
+    """Describe the supported workflows and their model selectors."""
+    return {
+        "modules": get_args(Module),
+        "simulation": get_args(Settings.model_fields["model"].annotation),
+        "european_fft": get_args(FFTSettings.model_fields["model"].annotation),
+        "exercise_styles": get_args(Settings.model_fields["exercise_style"].annotation),
+        "calibration": [
+            {"model": "Heston", "snapshots": ["Synthetic simulation data", "Imported user data"]},
+            {"model": "SABR", "snapshots": ["Synthetic simulation data"]},
+        ],
+        "european_engine": ENGINE,
+    }
+
 
 @app.post("/api/run")
 def run(spec:Run):

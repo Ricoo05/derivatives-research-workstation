@@ -549,3 +549,13 @@ def test_multiasset_risk_experiment_replays(monkeypatch, tmp_path):
     assert restored["result"] == result
     assert restored["spec"]["settings"]["multiasset_risk"]["method"] == "ewma"
     assert client.post("/api/run", json=restored["spec"]).json()["result"] == result
+
+
+def test_models_catalog_matches_request_contract():
+    catalog = client.get("/api/models").json()
+    schema = client.get("/openapi.json").json()["components"]["schemas"]
+    assert catalog["modules"] == schema["Run"]["properties"]["module"]["enum"]
+    assert catalog["simulation"] == schema["Settings"]["properties"]["model"]["enum"]
+    assert catalog["european_fft"] == schema["FFTSettings"]["properties"]["model"]["enum"]
+    assert any(row["model"] == "Heston" and "Imported user data" in row["snapshots"]
+               for row in catalog["calibration"])
