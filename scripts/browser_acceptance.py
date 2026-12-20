@@ -24,11 +24,44 @@ def capture(page, path):
 def accept(page, url, screenshots):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def run_calc(trigger, module=None):
+        def match(r):
+            if r.request.method != "POST":
+                return False
+            if not (r.url.endswith("/api/run") or r.url.endswith("/api/jobs")):
+                return False
+            if module is None:
+                return True
+            try:
+                return r.request.post_data_json.get("module") == module
+            except Exception:
+                return False
+
+        with page.expect_response(match) as response:
+            trigger()
+        resp = response.value
+        if resp.url.endswith("/api/run"):
+            return resp.status, resp.json()
+        job = resp.json()
+        if resp.status != 202:
+            return resp.status, job
+        expect(page.get_by_role("button", name="Cancel calculation")).to_be_hidden(timeout=60000)
+        expect(page.locator("footer")).to_contain_text("Tasks: Idle", timeout=60000)
+        with urlopen(f"{url}/api/jobs/{job['id']}", timeout=5) as handle:
+            final_job = json.loads(handle.read().decode("utf8"))
+        if final_job["status"] == "succeeded":
+            return 200, final_job["payload"]
+        if final_job["status"] == "cancelled":
+            return 499, {"detail": "Calculation cancelled"}
+        return 422, {"detail": final_job.get("error") or "Calculation failed"}
+
     def navigation(name, module, heading):
-        with page.expect_response(lambda r: r.url.endswith("/api/run") and r.request.post_data_json["module"] == module) as response:
-            page.get_by_role("navigation").get_by_role("button", name=name, exact=True).click()
-        payload = response.value.json()
-        assert response.value.ok, payload
+        status, payload = run_calc(
+            lambda: page.get_by_role("navigation").get_by_role("button", name=name, exact=True).click(),
+            module=module,
+        )
+        assert status == 200, payload
         expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
         return payload
 
@@ -96,16 +129,14 @@ def accept(page, url, screenshots):
     page.get_by_role("button", name="Add asset").click()
     page.get_by_label("Correlation 1 and 3").fill(".95")
     page.get_by_label("Correlation 2 and 3").fill(".95")
-    with page.expect_response("**/api/run") as invalid:
-        page.get_by_role("button", name="Run calculation").click()
-    assert invalid.value.status == 422
+    status_invalid, invalid_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "basket")
+    assert status_invalid == 422, invalid_payload
     expect(page.get_by_role("alert")).to_contain_text("positive semidefinite")
     page.get_by_role("button", name="Remove asset 3").click()
     page.get_by_role("combobox", name="Sobol comparison").select_option("on")
-    with page.expect_response("**/api/run") as repriced:
-        page.get_by_role("button", name="Run calculation").click()
-    assert repriced.value.ok, repriced.value.json()
-    replay_target = repriced.value.json()["result"]
+    status_repriced, repriced_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "basket")
+    assert status_repriced == 200, repriced_payload
+    replay_target = repriced_payload["result"]
     assert len(replay_target["sobol"]["replicate_values"]) == 16
     expect(page.get_by_role("heading", name="Randomized Sobol estimate")).to_be_visible()
     assert replay_target["estimate"]["value"] < basket["estimate"]["value"]
@@ -134,10 +165,9 @@ def accept(page, url, screenshots):
     page.get_by_label("Fixing count").fill("16")
     page.get_by_role("combobox", name="Brownian bridge").select_option("off")
     page.get_by_role("combobox", name="Points per scramble").select_option("2048")
-    with page.expect_response("**/api/run") as asian_response:
-        page.get_by_role("button", name="Run calculation").click()
-    assert asian_response.value.ok, asian_response.value.json()
-    asian = asian_response.value.json()["result"]
+    status_asian, asian_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "asian")
+    assert status_asian == 200, asian_payload
+    asian = asian_payload["result"]
     assert not asian["bridge"] and len(asian["fixing_times"]) == 16
     assert asian["sobol"]["valuation_paths"] == 32768
     expect(page.get_by_text("Chronological increments", exact=True)).to_be_visible()
@@ -163,10 +193,9 @@ def accept(page, url, screenshots):
         page.get_by_label(label).fill(value)
     page.get_by_role("combobox", name="Monitoring", exact=False).select_option("discrete")
     page.get_by_label("Future monitoring dates").fill("50")
-    with page.expect_response("**/api/run") as monitored:
-        page.get_by_role("button", name="Run calculation").click()
-    assert monitored.value.ok, monitored.value.json()
-    barrier = monitored.value.json()["result"]
+    status_monitored, monitored_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "barrier")
+    assert status_monitored == 200, monitored_payload
+    barrier = monitored_payload["result"]
     assert abs(barrier["continuous"]["knock_out"] - 3.060) < .0006
     assert barrier["simulation"]["monitoring_dates"] == 50
     assert barrier["simulation"]["knock_out"]["value"] > barrier["continuous"]["knock_out"] + .5
@@ -203,10 +232,9 @@ def accept(page, url, screenshots):
     expect(page.get_by_label("Strike (USD)", exact=True)).to_be_visible()
     expect(page.get_by_label("Prior maximum (USD)")).to_be_visible()
     page.get_by_label("Prior maximum (USD)").fill("110")
-    with page.expect_response("**/api/run") as fixed_lookback:
-        page.get_by_role("button", name="Run calculation").click()
-    assert fixed_lookback.value.ok, fixed_lookback.value.json()
-    fixed_result = fixed_lookback.value.json()["result"]
+    status_fixed, fixed_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "lookback")
+    assert status_fixed == 200, fixed_payload
+    fixed_result = fixed_payload["result"]
     assert fixed_result["strike_type"] == "fixed" and fixed_result["prior_extremum"] == 110
     strike_type.select_option("floating")
     option_type = page.get_by_role("combobox", name="Option type")
@@ -217,10 +245,9 @@ def accept(page, url, screenshots):
         page.get_by_label(label).fill(value)
     page.get_by_role("combobox", name="Monitoring").select_option("discrete")
     page.get_by_label("Future monitoring dates").fill("40")
-    with page.expect_response("**/api/run") as lookback_run:
-        page.get_by_role("button", name="Run calculation").click()
-    assert lookback_run.value.ok, lookback_run.value.json()
-    lookback = lookback_run.value.json()["result"]
+    status_lookback, lookback_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "lookback")
+    assert status_lookback == 200, lookback_payload
+    lookback = lookback_payload["result"]
     assert abs(lookback["continuous"] - 16.84677) < .00001
     assert len(lookback["monitoring_times"]) == 40 and lookback["monitoring_times"][-1] == .5
     assert lookback["simulation"]["value"] < lookback["continuous"]
@@ -264,29 +291,50 @@ def accept(page, url, screenshots):
     assert abs(estimate["value"] - initial["analytical"]) < 5*estimate["se"]
     assert abs(initial["pde"] - initial["analytical"]) < .01
     page.get_by_label("Strike (USD)").fill("500")
-    with page.expect_response("**/api/run") as rare:
-        page.get_by_role("button", name="Run calculation").click()
-    rare_result = rare.value.json()["result"]
+    status_rare, rare_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_rare == 200, rare_payload
+    rare_result = rare_payload["result"]
     assert rare_result["analytical"] > 0 and rare_result["mc"]["low"] is None
     expect(page.get_by_text("95% interval withheld", exact=False)).to_be_visible()
     expect(page.get_by_text(f'{rare_result["analytical"]:.4e}'.replace("e-0", "e-"), exact=True).first).to_be_visible()
     page.get_by_label("Strike (USD)").fill("105")
-    with page.expect_response("**/api/run") as changed:
-        page.get_by_role("button", name="Run calculation").click()
-    new = changed.value.json()
+    status_changed, new = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_changed == 200, new
     assert new["result"]["analytical"] < initial["analytical"]
     expect(page.get_by_text(f'{new["result"]["analytical"]:.4f}', exact=True)).to_be_visible()
     expect(page.get_by_text("95% interval withheld", exact=False)).to_be_hidden()
+
+    page.get_by_label("Pricing paths").fill("1000000")
+    with page.expect_response(lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST") as job_submit:
+        page.get_by_role("button", name="Run calculation").click()
+    assert job_submit.value.status == 202
+    submitted_job = job_submit.value.json()
+    cancel_btn = page.get_by_role("button", name="Cancel calculation")
+    expect(cancel_btn).to_be_visible()
+    expect(page.locator("footer")).to_contain_text("Active: Pricing laboratory")
+    with page.expect_response(lambda r: f"/api/jobs/{submitted_job['id']}" in r.url and r.request.method == "DELETE"):
+        cancel_btn.click()
+    expect(page.get_by_role("status").filter(has_text="Calculation cancelled")).to_be_visible(timeout=15000)
+    expect(cancel_btn).to_be_hidden(timeout=15000)
+    with urlopen(f"{url}/api/jobs/{submitted_job['id']}", timeout=5) as handle:
+        assert json.loads(handle.read().decode("utf8"))["status"] == "cancelled"
+    page.get_by_label("Pricing paths").fill("65536")
+    math_btn = page.get_by_role("button", name="Open math panel")
+    expect(math_btn).to_be_visible()
+    math_btn.click()
+    expect(page.get_by_role("heading", name="Governing equations")).to_be_visible()
+    expect(page.locator(".math-panel .katex").first).to_be_visible()
+    capture(page, screenshots / "pricing-math.png")
+    page.get_by_role("button", name="Hide math panel").click()
     capture(page, screenshots / "pricing.png")
 
     assert "fft" not in new["result"]
     page.get_by_role("combobox", name="FFT model").select_option("Heston")
     page.get_by_role("combobox", name="FFT points").select_option("16384")
     page.get_by_label("Damping").fill(".5")
-    with page.expect_response("**/api/run") as fft:
-        page.get_by_role("button", name="Run calculation").click()
-    assert fft.value.ok, fft.value.json()
-    strip = fft.value.json()["result"]["fft"]
+    status_fft, fft_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_fft == 200, fft_payload
+    strip = fft_payload["result"]["fft"]
     assert strip["grids"][0]["points"] == 16384 and strip["max_reference_difference"] < .00002
     expect(page.get_by_role("heading", name="Heston FFT strike comparison")).to_be_visible()
     expect(page.get_by_role("heading", name="FFT grid diagnostics")).to_be_visible()
@@ -294,10 +342,9 @@ def accept(page, url, screenshots):
     capture(page, screenshots / "pricing-fft.png")
     page.get_by_role("combobox", name="FFT model").select_option("Merton")
     expect(page.get_by_label("Jumps per year")).to_have_value("1.4")
-    with page.expect_response("**/api/run") as jump_prices:
-        page.get_by_role("button", name="Run calculation").click()
-    assert jump_prices.value.ok, jump_prices.value.json()
-    strip = jump_prices.value.json()["result"]["fft"]
+    status_jump, jump_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_jump == 200, jump_payload
+    strip = jump_payload["result"]["fft"]
     assert strip["model"] == "Merton" and strip["max_reference_difference"] < .00002
     assert 0 < strip["max_truncation_bound"] < 1e-9
     expect(page.get_by_role("heading", name="Merton FFT strike comparison")).to_be_visible()
@@ -339,9 +386,9 @@ def accept(page, url, screenshots):
     assert "lsm" not in american
     page.get_by_role("combobox", name="Longstaff–Schwartz").select_option("on")
     page.get_by_label("Exercise intervals").fill("40")
-    with page.expect_response("**/api/run") as comparison:
-        page.get_by_role("button", name="Run calculation").click()
-    combined = comparison.value.json()["result"]
+    status_comp, comp_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "pricing")
+    assert status_comp == 200, comp_payload
+    combined = comp_payload["result"]
     assert combined["value"] == american["value"]
     assert combined["lsm"]["exercise_steps"] == 40
     assert combined["lsm"]["valuation_paths"] == 65536
@@ -380,16 +427,70 @@ def accept(page, url, screenshots):
     result = navigation("Calibration studio", "calibration", "Heston parameter fit")["result"]
     assert result["success"] and result["rmse"] < 1e-5
     assert result["evaluations"] > 1 and result["rank"] == 5
+
+    page.get_by_role("button", name="Import CSV chain").click()
+    import_panel = page.locator("section").filter(has=page.get_by_role("heading", name="Market snapshot & CSV import"))
+    import_panel.get_by_label("Symbol").fill("TEST-CSV")
+    with page.expect_response(lambda r: r.url.endswith("/api/market-snapshots/import") and r.request.method == "POST") as imported_resp:
+        import_panel.get_by_role("button", name="Import snapshot").click()
+    assert imported_resp.value.status == 201, imported_resp.value.text()
+    imported_snap = imported_resp.value.json()
+    assert imported_snap["provenance"] == "Imported user data"
+    expect(page.locator(".metadata")).to_contain_text("Imported user data")
+    expect(page.locator(".metadata")).to_contain_text("TEST-CSV")
+
+    status_csv_cal, csv_cal_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_csv_cal == 200, csv_cal_payload
+    assert csv_cal_payload["spec"]["market_snapshot_id"] == imported_snap["id"]
+    assert csv_cal_payload["result"]["provenance"] == "Imported user data"
+    assert csv_cal_payload["result"]["rmse"] < 1e-5
+
+    with page.expect_response(lambda r: f"/api/market-snapshots/{imported_snap['id']}/parquet" in r.url) as parquet_resp:
+        import_panel.get_by_role("button", name="Export Parquet").click()
+    assert parquet_resp.value.status in (200, 501), parquet_resp.value.status
+
+    import_panel.get_by_role("combobox", name="Market snapshot").select_option("")
+    expect(page.locator(".metadata")).to_contain_text("Synthetic simulation data")
+    status_syn_cal, _ = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_syn_cal == 200
+    expect(page.get_by_role("heading", name="Parameter correlation matrix")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Std. error")).to_be_visible()
+
+    page.get_by_role("combobox", name="Objective").select_option("vega")
+    page.get_by_label("Multi-start count").fill("2")
+    page.get_by_label("Holdout every").fill("3")
+    status_ms_cal, ms_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_ms_cal == 200, ms_payload
+    ms_res = ms_payload["result"]
+    assert ms_res["objective"] == "vega" and len(ms_res["starts"]) == 2
+    assert ms_res["holdout_count"] == 24 and ms_res["out_of_sample_rmse"] < 1e-4
+    expect(page.get_by_role("heading", name="Per-start comparison")).to_be_visible()
+    capture(page, screenshots / "calibration-multi.png")
+
+    page.get_by_role("combobox", name="Optimizer").select_option("nelder_mead")
+    page.get_by_label("Multi-start count").fill("1")
+    page.get_by_label("Holdout every").fill("0")
+    page.get_by_label("Max evaluations").fill("20")
+    status_fail_cal, fail_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_fail_cal == 200, fail_payload
+    assert fail_payload["result"]["success"] is False
+    expect(page.get_by_text("Solver failed", exact=True)).to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="Calibration did not converge cleanly:")).to_be_visible()
+
+    page.get_by_role("combobox", name="Objective").select_option("price")
+    page.get_by_role("combobox", name="Optimizer").select_option("trf")
+    page.get_by_label("Max evaluations").fill("150")
+    status_restored_cal, _ = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_restored_cal == 200
     capture(page, screenshots / "calibration.png")
 
     page.get_by_role("combobox", name="Calibration model").select_option("sabr")
     expect(page.get_by_role("button", name="Save experiment")).to_be_disabled()
     page.get_by_label("Initial ATM scale").fill(".28")
     page.get_by_label("Fixed beta β").fill(".65")
-    with page.expect_response("**/api/run") as sabr_run:
-        page.get_by_role("button", name="Fit SABR model").click()
-    assert sabr_run.value.ok, sabr_run.value.json()
-    sabr = sabr_run.value.json()["result"]
+    status_sabr, sabr_payload = run_calc(lambda: page.get_by_role("button", name="Fit SABR model").click(), "calibration")
+    assert status_sabr == 200, sabr_payload
+    sabr = sabr_payload["result"]
     assert sabr["rank"] == 3 and sabr["success"]
     assert sabr["parameters"]["beta"] == .65
     assert sabr["initial"]["alpha"] > 1
@@ -417,9 +518,9 @@ def accept(page, url, screenshots):
         page.get_by_role("button", name="Export result").click()
     assert json.loads(exported_sabr.value.path().read_text(encoding="utf-8"))["result"] == sabr
     page.get_by_role("combobox", name="Calibration model").select_option("heston")
-    with page.expect_response("**/api/run") as heston_again:
-        page.get_by_role("button", name="Fit Heston model").click()
-    assert heston_again.value.json()["result"]["rank"] == 5
+    status_heston2, heston2_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_heston2 == 200, heston2_payload
+    assert heston2_payload["result"]["rank"] == 5
     expect(page.get_by_role("heading", name="Heston parameter fit")).to_be_visible()
     navigation("Volatility laboratory", "surface", "Implied volatility surface")
     page.get_by_role("combobox", name="Maturity").select_option("1")
@@ -475,9 +576,9 @@ def accept(page, url, screenshots):
     page.evaluate("localStorage.setItem('finos.grid.v1.portfolio-exposures', 'null')")
     navigation("Portfolio risk", "risk", "Portfolio exposures")
     page.get_by_role("button", name="Add position").click()
-    with page.expect_response("**/api/run") as risk:
-        page.get_by_role("button", name="Run calculation").click()
-    result = risk.value.json()["result"]
+    status_risk, result_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "risk")
+    assert status_risk == 200, result_payload
+    result = result_payload["result"]
     assert len(result["rows"]) == 3 and result["es"] >= result["var"]
     expect(page.get_by_text("Expected shortfall", exact=True)).to_be_visible()
 
@@ -573,10 +674,9 @@ def accept(page, url, screenshots):
     page.get_by_role("combobox", name="Risk study").select_option("backtest")
     page.get_by_label("Prior return window").fill("84")
     page.get_by_label("Out-of-sample days").fill("126")
-    with page.expect_response("**/api/run") as backtest_run:
-        page.get_by_role("button", name="Run VaR backtest").click()
-    assert backtest_run.value.ok, backtest_run.value.json()
-    backtest = backtest_run.value.json()["result"]
+    status_bt, bt_payload = run_calc(lambda: page.get_by_role("button", name="Run VaR backtest").click(), "risk")
+    assert status_bt == 200, bt_payload
+    backtest = bt_payload["result"]
     assert len(backtest["losses"]) == 126 and len(backtest["methods"]) == 4
     expect(page.get_by_role("heading", name="Out-of-sample VaR backtest")).to_be_visible()
     expect(page.get_by_role("row", name="Kupiec p-value", exact=False)).to_be_visible()
@@ -607,10 +707,9 @@ def accept(page, url, screenshots):
     page.get_by_label("Diagonal shrinkage").fill(".25")
     page.get_by_role("button", name="Add option").click()
     page.get_by_role("combobox", name="Risk underlying 4").select_option("1")
-    with page.expect_response("**/api/run") as multiasset_run:
-        page.get_by_role("button", name="Run multi-asset risk").click()
-    assert multiasset_run.value.ok, multiasset_run.value.json()
-    multiasset = multiasset_run.value.json()["result"]
+    status_ma, ma_payload = run_calc(lambda: page.get_by_role("button", name="Run multi-asset risk").click(), "risk")
+    assert status_ma == 200, ma_payload
+    multiasset = ma_payload["result"]
     assert len(multiasset["rows"]) == 4 and multiasset["rows"][-1]["asset"] == 1
     assert len(multiasset["assets"]) == 3 and multiasset["rank"] == 3
     assert abs(sum(row["component_es"] for row in multiasset["assets"])-multiasset["es"]) < 1e-9
@@ -707,10 +806,9 @@ def accept(page, url, screenshots):
     page.get_by_label("Comparison paths").fill("1024")
     page.get_by_label("Jumps per year").fill(".8")
     page.get_by_label("Costs (bp)").fill("5")
-    with page.expect_response("**/api/run") as hedge_comparison:
-        page.get_by_role("button", name="Compare hedges").click()
-    assert hedge_comparison.value.ok, hedge_comparison.value.json()
-    paired = hedge_comparison.value.json()["result"]
+    status_hc, hc_payload = run_calc(lambda: page.get_by_role("button", name="Compare hedges").click(), "hedging")
+    assert status_hc == 200, hc_payload
+    paired = hc_payload["result"]
     assert [run["steps"] for run in paired["runs"]] == [4, 16, 64]
     expect(page.get_by_role("heading", name="Paired hedge comparison")).to_be_visible()
     expect(page.get_by_role("row", name="Net RMS error", exact=False)).to_be_visible()
@@ -748,10 +846,9 @@ def accept(page, url, screenshots):
     page.get_by_label("Study paths").fill("1024")
     page.get_by_label("Time steps").fill("48")
     page.get_by_label("Option half-spread (bp)").fill("12")
-    with page.expect_response("**/api/run") as greek_response:
-        page.get_by_role("button", name="Compare option hedges").click()
-    assert greek_response.value.ok, greek_response.value.json()
-    greeks = greek_response.value.json()["result"]
+    status_gh, gh_payload = run_calc(lambda: page.get_by_role("button", name="Compare option hedges").click(), "hedging")
+    assert status_gh == 200, gh_payload
+    greeks = gh_payload["result"]
     assert len(greeks["trace"]) == 49 and len(greeks["strategies"]) == 4
     expect(page.get_by_role("heading", name="Option hedge comparison")).to_be_visible()
     expect(page.get_by_role("columnheader", name="Mean half-spread", exact=False)).to_be_visible()
@@ -782,21 +879,48 @@ def accept(page, url, screenshots):
     with page.expect_download() as download_greek:
         page.get_by_role("button", name="Export result").click()
     assert json.loads(download_greek.value.path().read_text(encoding="utf8"))["result"] == greeks
+    splitter = page.get_by_role("separator", name="Resize inspector pane")
+    initial_width = int(splitter.get_attribute("aria-valuenow"))
+    splitter.focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    resized_width = int(splitter.get_attribute("aria-valuenow"))
+    assert resized_width > initial_width
+    page.get_by_role("button", name="Save layout").click()
+    page.reload()
+    expect(page.get_by_role("heading", name="Hedging laboratory")).to_be_visible()
+    expect(page.get_by_role("separator", name="Resize inspector pane")).to_have_attribute("aria-valuenow", str(resized_width))
+
     page.get_by_role("button", name="Hide inspector").click()
     page.get_by_role("button", name="Save layout").click()
     page.reload()
     expect(page.get_by_role("heading", name="Hedging laboratory")).to_be_visible()
     expect(page.get_by_role("button", name="Show inspector")).to_be_visible()
+    page.keyboard.press("Alt+i")
+    expect(page.get_by_role("button", name="Hide inspector")).to_be_visible()
+
+    find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
+    find_btn.focus()
     page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="Command palette")).to_be_visible()
+    palette = page.get_by_role("dialog", name="Command palette")
+    expect(palette).to_be_visible()
+    palette.get_by_role("button", name="Enable reduced motion").click()
+    expect(page.locator("[data-reduced-motion='true']")).to_have_count(1)
     page.keyboard.press("Escape")
+    expect(palette).to_be_hidden()
+    assert page.evaluate("document.activeElement?.textContent?.includes('Find workspace')")
+    page.keyboard.press("Control+k")
+    palette.get_by_role("button", name="Disable reduced motion").click()
+    palette.get_by_role("button", name="Reset layout").click()
+    expect(page.get_by_role("heading", name="Heston stochastic volatility")).to_be_visible()
     assert not errors, errors
 
 
 def serve(port):
     from uvicorn import Config, Server
 
-    server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning"))
+    server = Server(Config("backend.app:app", host="127.0.0.1", port=port, log_level="warning",
+                           timeout_graceful_shutdown=2))
 
     def parent_disconnected():
         # Poll without blocking. On some Windows hosts a thread blocked in a
