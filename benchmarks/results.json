@@ -5,164 +5,382 @@
   "python": "3.13.2",
   "logical_cpus": 12,
   "numpy": "2.5.5",
+  "thread_environment": {},
   "rows": [
     {
       "workload": "Antithetic GBM",
       "count": 10000,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 0.1961999996638042,
+      "median_ms": 0.2046999870799482,
       "samples_ms": [
-        0.21949999973003287,
-        0.1961999996638042,
-        0.1899999997476698,
-        0.22139999964565504,
-        0.18529999942984432
+        0.22899999748915434,
+        0.2046999870799482,
+        0.20030001178383827,
+        0.19859999883919954,
+        0.30509999487549067
       ],
+      "peak_traced_mib": 0.19244384765625,
+      "memory_scope": "Python and NumPy allocations",
       "value": 10.410051710450237,
       "standard_error": 0.10487194751735943,
       "absolute_error": 0.04053186173532097,
-      "paths_per_second": 50968399.679589
+      "paths_per_second": 48851981.58852044
     },
     {
       "workload": "Antithetic GBM",
       "count": 100000,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 1.404799999363604,
+      "median_ms": 1.372799975797534,
       "samples_ms": [
-        1.3945000000603613,
-        1.4373000003615743,
-        1.4503000002150657,
-        1.404799999363604,
-        1.32229999962874
+        1.4370999997481704,
+        1.452399999834597,
+        1.3510999851860106,
+        1.372799975797534,
+        1.362500013783574
       ],
+      "peak_traced_mib": 1.251678466796875,
+      "memory_scope": "Python and NumPy allocations",
       "value": 10.467314163207854,
       "standard_error": 0.03307688091107499,
       "absolute_error": 0.016730591022296792,
-      "paths_per_second": 71184510.28281716
+      "paths_per_second": 72843824.12805957
     },
     {
       "workload": "Antithetic GBM",
       "count": 1000000,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 13.073500000245986,
+      "median_ms": 13.649200031068176,
       "samples_ms": [
-        12.530100000731181,
-        13.184100000216858,
-        13.287400000081107,
-        13.073500000245986,
-        12.870000000475557
+        14.19229997554794,
+        13.664000027347356,
+        13.438499998301268,
+        13.440799957606941,
+        13.649200031068176
       ],
+      "peak_traced_mib": 1.5018692016601562,
+      "memory_scope": "Python and NumPy allocations",
       "value": 10.456535670070352,
       "standard_error": 0.010416220579877275,
       "absolute_error": 0.005952097884794227,
-      "paths_per_second": 76490610.77608784
+      "paths_per_second": 73264366.97563298
     },
     {
       "workload": "Portfolio marks and Greeks",
       "count": 100,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 0.8614999997007544,
+      "median_ms": 0.8957000100053847,
       "samples_ms": [
-        0.7378000000244356,
-        0.7427000000461703,
-        0.8614999997007544,
-        0.8756999995966908,
-        0.903400000424881
-      ]
+        0.8819999638944864,
+        0.8957000100053847,
+        0.8839000365696847,
+        0.9820999694056809,
+        0.9044000180438161
+      ],
+      "peak_traced_mib": 0.0396728515625,
+      "memory_scope": "Python and NumPy allocations"
     },
     {
       "workload": "Portfolio marks and Greeks",
       "count": 1000,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 7.659599999897182,
+      "median_ms": 8.819300041068345,
       "samples_ms": [
-        7.8065999996397295,
-        7.659599999897182,
-        7.682800000111456,
-        7.641500000318047,
-        7.485000000087894
-      ]
+        8.787800034042448,
+        9.79330000700429,
+        8.819300041068345,
+        9.009799978230149,
+        8.775900001637638
+      ],
+      "peak_traced_mib": 0.404296875,
+      "memory_scope": "Python and NumPy allocations"
     },
     {
       "workload": "Portfolio marks and Greeks",
       "count": 10000,
+      "engine": "NumPy reference",
       "workers": 1,
-      "median_ms": 78.29260000016802,
+      "median_ms": 84.97239998541772,
       "samples_ms": [
-        80.29619999979332,
-        78.11009999932139,
-        79.47690000037255,
-        78.29260000016802,
-        76.47660000020551
-      ]
+        87.65459997812286,
+        85.73059999616817,
+        84.97239998541772,
+        84.0998999774456,
+        84.23380000749603
+      ],
+      "peak_traced_mib": 4.047637939453125,
+      "memory_scope": "Python and NumPy allocations"
     },
     {
       "workload": "Crank\u2013Nicolson",
       "count": 80,
+      "engine": "Python / SciPy",
       "workers": 1,
-      "median_ms": 4.736599999887403,
+      "median_ms": 4.114800016395748,
       "samples_ms": [
-        4.736599999887403,
-        5.14379999913217,
-        4.527700000835466,
-        4.610500000126194,
-        4.787799999576237
+        4.114800016395748,
+        4.077599965967238,
+        4.081599996425211,
+        4.546000040136278,
+        4.195699992123991
       ],
-      "absolute_error": 0.03786861001980135
+      "peak_traced_mib": 0.01016998291015625,
+      "memory_scope": "Python and NumPy allocations",
+      "absolute_error": 0.00016623196643728022
     },
     {
       "workload": "Crank\u2013Nicolson",
       "count": 160,
+      "engine": "Python / SciPy",
       "workers": 1,
-      "median_ms": 9.338599999864527,
+      "median_ms": 8.965699991676956,
       "samples_ms": [
-        9.395199999744364,
-        9.338599999864527,
-        8.938399999351532,
-        10.016899999754969,
-        9.27990000036516
+        9.088799997698516,
+        8.965699991676956,
+        8.666599984280765,
+        8.711499976925552,
+        9.209300042130053
       ],
-      "absolute_error": 0.009407612469598092
+      "peak_traced_mib": 0.01688385009765625,
+      "memory_scope": "Python and NumPy allocations",
+      "absolute_error": 9.40630703460954e-06
     },
     {
       "workload": "Crank\u2013Nicolson",
       "count": 320,
+      "engine": "Python / SciPy",
       "workers": 1,
-      "median_ms": 19.906800000171643,
+      "median_ms": 19.06670001335442,
       "samples_ms": [
-        19.20909999989817,
-        19.912599999770464,
-        19.899000000805245,
-        20.787899999959336,
-        19.906800000171643
+        18.503199971746653,
+        19.082600018009543,
+        19.243500020820647,
+        18.648599972948432,
+        19.06670001335442
       ],
-      "absolute_error": 0.002348275571074865
+      "peak_traced_mib": 0.03040313720703125,
+      "memory_scope": "Python and NumPy allocations",
+      "absolute_error": 4.255688804022384e-06
     },
     {
       "workload": "Heston surface",
       "count": 78,
+      "engine": "Python / SciPy",
       "workers": 1,
-      "median_ms": 8.739400000195019,
+      "median_ms": 20.639499998651445,
       "samples_ms": [
-        8.62420000066777,
-        9.995600000365812,
-        8.739400000195019,
-        9.218799999871408,
-        8.667800000694115
-      ]
+        20.424899994395673,
+        21.11570001579821,
+        20.639499998651445,
+        21.2593000032939,
+        20.31999995233491
+      ],
+      "peak_traced_mib": 0.24885177612304688,
+      "memory_scope": "Python and NumPy allocations"
     },
     {
       "workload": "Heston calibration",
       "count": 78,
+      "engine": "Python / SciPy",
       "workers": 1,
-      "median_ms": 86.3627999997334,
+      "median_ms": 493.73789998935536,
       "samples_ms": [
-        86.41259999967588,
-        85.22999999968306,
-        86.3085000000865,
-        86.4969000003839,
-        86.3627999997334
-      ]
+        491.81949999183416,
+        531.0133000020869,
+        508.3141999784857,
+        491.0793000017293,
+        493.73789998935536
+      ],
+      "peak_traced_mib": 0.36017704010009766,
+      "memory_scope": "Python and NumPy allocations",
+      "price_rmse": 1.809700179279234e-12,
+      "converged": true
+    },
+    {
+      "workload": "Monte Carlo Greeks (pathwise)",
+      "count": 50000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 2.1349999587982893,
+      "samples_ms": [
+        2.2267999593168497,
+        2.273900026921183,
+        2.1349999587982893,
+        1.951900019776076,
+        1.983499969355762
+      ],
+      "peak_traced_mib": 2.7205429077148438,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.0009109305933298727
+    },
+    {
+      "workload": "Monte Carlo Greeks (likelihood_ratio)",
+      "count": 50000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 2.1702999947592616,
+      "samples_ms": [
+        2.1702999947592616,
+        2.422699995804578,
+        2.06389999948442,
+        2.3039999650791287,
+        1.8680000212043524
+      ],
+      "peak_traced_mib": 3.0546035766601562,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.005910494417621992
+    },
+    {
+      "workload": "Monte Carlo Greeks (pathwise)",
+      "count": 200000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 11.50770002277568,
+      "samples_ms": [
+        11.73559995368123,
+        11.391100008040667,
+        13.375699985772371,
+        11.50770002277568,
+        11.426900047808886
+      ],
+      "peak_traced_mib": 10.874458312988281,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.00045625811291294735
+    },
+    {
+      "workload": "Monte Carlo Greeks (likelihood_ratio)",
+      "count": 200000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 11.428300000261515,
+      "samples_ms": [
+        11.988900019787252,
+        11.28530001733452,
+        12.572600040584803,
+        11.428300000261515,
+        10.99039998371154
+      ],
+      "peak_traced_mib": 12.209877014160156,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.0029987107974113183
+    },
+    {
+      "workload": "Monte Carlo Greeks (pathwise)",
+      "count": 800000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 51.37459997786209,
+      "samples_ms": [
+        52.169499977026135,
+        51.37459997786209,
+        51.947500032838434,
+        51.09160003485158,
+        49.615199968684465
+      ],
+      "peak_traced_mib": 43.49011993408203,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.00022718884217725745
+    },
+    {
+      "workload": "Monte Carlo Greeks (likelihood_ratio)",
+      "count": 800000,
+      "engine": "NumPy",
+      "workers": 1,
+      "median_ms": 53.289499948732555,
+      "samples_ms": [
+        53.751699975691736,
+        53.3968000090681,
+        52.91089997626841,
+        52.35680000623688,
+        53.289499948732555
+      ],
+      "peak_traced_mib": 48.830970764160156,
+      "memory_scope": "Python and NumPy allocations",
+      "delta_standard_error": 0.0014833389441497495
+    },
+    {
+      "workload": "Heston calibration, vega objective, 4 starts",
+      "count": 78,
+      "engine": "Python / SciPy",
+      "workers": 1,
+      "median_ms": 1905.1448000245728,
+      "samples_ms": [
+        1905.8228000067174,
+        1933.0412999843247,
+        1905.1448000245728,
+        1889.6417999640107,
+        1886.1160000087693
+      ],
+      "peak_traced_mib": 0.3890199661254883,
+      "memory_scope": "Python and NumPy allocations",
+      "price_rmse": 3.910164082518181e-11,
+      "converged": true
+    }
+  ],
+  "scaling": [
+    {
+      "workload": "Antithetic GBM",
+      "engine": "NumPy reference",
+      "workers": 1,
+      "counts": [
+        10000,
+        100000,
+        1000000
+      ],
+      "time_exponent": 0.9119946916059085,
+      "memory_exponent": 0.4461640399985538
+    },
+    {
+      "workload": "Portfolio marks and Greeks",
+      "engine": "NumPy reference",
+      "workers": 1,
+      "counts": [
+        100,
+        1000,
+        10000
+      ],
+      "time_exponent": 0.9885576528507205,
+      "memory_exponent": 1.0043541203260569
+    },
+    {
+      "workload": "Crank\u2013Nicolson",
+      "engine": "Python / SciPy",
+      "workers": 1,
+      "counts": [
+        80,
+        160,
+        320
+      ],
+      "time_exponent": 1.1060804742581964,
+      "memory_exponent": 0.7899514718944318
+    },
+    {
+      "workload": "Monte Carlo Greeks (pathwise)",
+      "engine": "NumPy",
+      "workers": 1,
+      "counts": [
+        50000,
+        200000,
+        800000
+      ],
+      "time_exponent": 1.1471868270874608,
+      "memory_exponent": 0.9996802999655164
+    },
+    {
+      "workload": "Monte Carlo Greeks (likelihood_ratio)",
+      "engine": "NumPy",
+      "workers": 1,
+      "counts": [
+        50000,
+        200000,
+        800000
+      ],
+      "time_exponent": 1.154471228485493,
+      "memory_exponent": 0.9996848483392965
     }
   ]
 }
