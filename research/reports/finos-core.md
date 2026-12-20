@@ -2,11 +2,13 @@
 
 ## A High-Performance Framework for Stochastic Derivatives Valuation, Numerical Calibration and Portfolio Risk Analytics
 
-**Research report · Version 0.1.2 · 13 December 2026**
+**Research report · Version 0.1.2 · revised 20 December 2026**
 
 ### 1. Abstract
 
-FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid. The portable regression checkpoint passed 296 tests, and the workstation reproduced saved research results through its API and browser.
+FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid.
+
+The December revision corrects Heston pricing at maturities of a few days and rejects FFT strike grids that cannot resolve interpolation. Implied volatility now refuses quotes that identify no volatility. Calibration gains selectable objectives and optimizers, multi-start, holdout error and parameter-uncertainty diagnostics. Monte Carlo Greeks, Parquet market snapshots and memory-aware benchmarks complete the core. Research extensions add single-curve rates, FX delta conventions and reduced-form credit with CVA. On Linux CI at commit 4fa7ab7, 465 tests passed with the native engine and QuantLib required, at 93.54% Python core statement coverage. The workstation's background jobs, cancellation and five-viewport browser acceptance also passed.
 
 ### 2. Introduction
 
@@ -14,7 +16,7 @@ A valuation stack needs cross-checks that exercise different numerical mechanism
 
 ### 3. Related literature
 
-Black and Scholes and Merton establish the option-pricing baseline [1–2]. Heston derives stochastic-volatility valuation [3]. Glasserman and Shreve cover simulation and risk-neutral valuation [4–5]. Hull and Gatheral provide practical background on derivatives and volatility [6–7]. The independent Fourier-cosine check follows the method of Fang and Oosterlee [12].
+Black and Scholes and Merton establish the option-pricing baseline [1–2]. Heston derives stochastic-volatility valuation [3]. Glasserman and Shreve cover simulation and risk-neutral valuation [4–5]. Hull and Gatheral provide practical background on derivatives and volatility [6–7]. The independent Fourier-cosine check follows the method of Fang and Oosterlee [12]. Broadie and Glasserman introduced pathwise and likelihood-ratio Greeks [13]. Black's forward formula and the Bachelier normal model price rate options [14–15]. Garman and Kohlhagen adapt Black–Scholes to currencies [16]. Reiswich and Wystup document FX delta conventions [17]. Hagan and West survey curve interpolation [18]. O'Kane covers reduced-form CDS valuation [19].
 
 ### 4. Mathematical foundations
 
@@ -35,11 +37,23 @@ Full-truncation Euler and martingale-corrected quadratic-exponential schemes are
 
 Exact GBM terminal draws eliminate time-discretization error for the European Monte Carlo baseline. Antithetic pairs are independent observations for standard errors. Randomized Sobol experiments use independent scrambles to estimate uncertainty. Carr-Madan FFT pricing is compared with analytical BSM, refined Heston quadrature, and the Merton Poisson series.
 
+Heston inversion uses composite Gauss–Legendre panels. Panels are added until a dyadic estimate of the integrand tail falls below 1e-10 and the sampled characteristic function stops rising. The rule then doubles until two successive prices agree within 1e-9·max(F, K). At one day to expiry the previous fixed rule erred by USD 2.7e-2. The adaptive rule agrees with a Fourier-cosine reference within USD 3.2e-13 from one day to one week. Strikes from 5 to 2,000 match the Black–Scholes limit within 1e-8·max(100, K).
+
+The FFT estimates its spline error by comparing a spline through alternate log-strike nodes with the full spline. It rejects grids whose estimated error exceeds 1e-6 of the price scale. At 20% volatility a 0.02-year maturity needs 16,384 points, 0.05 to 0.25 years need 8,192, and one year needs 4,096.
+
+Monte Carlo Greeks offer pathwise, likelihood-ratio and common-random-number finite-difference estimators with standard errors [13]. Where an estimator does not exist, the result says so: there is no pathwise gamma for a vanilla payoff and no pathwise Greek for a digital. In the report's test case, pathwise delta has a standard error 3.3 times smaller than the likelihood-ratio estimator at every path count. The likelihood-ratio method still prices digital Greeks.
+
+![Monte Carlo delta standard error](figures/mc-greeks.png)
+
 Crank-Nicolson uses a prepaid-forward grid, strike-cell smoothing and implicit initial half-steps. The grid width scales with total volatility. The American solver uses backward Euler with policy iteration. Longstaff-Schwartz trains the exercise policy and values it on independent paths, with a control variate on the holdout sample. Barrier and lookback notebooks compare continuous monitoring with explicitly scheduled observations.
 
 ### 7. Model calibration
 
-Heston calibration reports price errors, Jacobian rank, and refined quadrature at the solution. Fixed-beta SABR fits Black implied-volatility quotes for one expiry, with residual and identification diagnostics. Seven published QuantLib fixture values matched within 1.31e-13 in decimal volatility. [Hagan et al.](https://www.wilmott.com/managing-smile-risk/)
+Heston calibration fits price residuals, vega-weighted price residuals or implied-volatility residuals, optionally divided by bid-ask widths. The optimizers are bounded trust region, Levenberg–Marquardt on a logistic box transform, L-BFGS-B and Nelder–Mead. Scrambled Sobol multi-start reports every start. Holdout quotes give out-of-sample error. Standard errors come from s²(JᵀJ)⁺. They describe local curvature under independent equal-variance residuals and do not form a confidence set for a misspecified model. Correlations of at least 0.98, or loading on a rank-deficient direction, flag weak identification. The Feller condition and active bounds are reported.
+
+On a 36-quote synthetic chain with USD 0.01 noise and every third strike held out, the default fit gave USD 0.0072 in-sample and 0.0097 out-of-sample RMSE. κ = 2.043 ± 0.041 against a true 2, and the largest absolute parameter correlation was 0.81. The vega-weighted and implied-volatility objectives agreed with each other to three decimals in every parameter. Levenberg–Marquardt and four-start fits reproduced the default solution.
+
+Implied volatility is not identified by a quote at its intrinsic value. A 300 put on 100 at 30% volatility rounds to exactly USD 200. Every volatility up to 0.467 reproduces that price, so the solver raises an error and reports the bound instead of returning zero. A call worth USD 3.6e-31 still inverts to 0.3 within 1e-12 with all three solvers. Fixed-beta SABR fits Black implied-volatility quotes for one expiry, with residual and identification diagnostics. Seven published QuantLib fixture values matched within 1.31e-13 in decimal volatility. [Hagan et al.](https://www.wilmott.com/managing-smile-risk/)
 
 SSVI anchors each expiry to its ATM total variance. Nondecreasing interpolation and the shape bound enforce the Gatheral-Jacquier sufficient conditions through the last expiry. The separate grid checker compares observed and fitted call-price and calendar diagnostics. The distorted example has 88.13 volatility basis points of fit RMSE, showing the trade-off between the quotes and the constraints. [Gatheral and Jacquier](https://arxiv.org/abs/1204.0646)
 
@@ -57,9 +71,19 @@ The figure reproduces the original study with 750 forecasts at 97.5% confidence.
 
 For correlated USD options, sample or EWMA covariance and optional diagonal shrinkage drive common physical scenarios. Component ES allocates the portfolio tail by position and underlying. Incremental ES measures the change from removing a position on the same shocks. Scenario Analysis compares combined equity, volatility and flat-rate stresses and reconciles P&L by instrument and factor.
 
+#### Rates, FX and credit extensions
+
+These research modules apply no holiday calendars, business-day adjustment or day-count conventions beyond supplied year fractions. A single curve is bootstrapped from deposits and par swaps with log-linear discount interpolation [18], and every quote reprices within 1e-12. In the example curve, a 7-year payer swap's key-rate DV01 sits only in the 7-year bucket, at USD 6,027 per 10 million notional. Caps and floors use Black-76 or Bachelier [14–15]. Cap minus floor equals the swaplet strip within 1e-14, and both formulas agree with QuantLib within 1e-14.
+
+FX options use Garman–Kohlhagen [16] with spot, forward and premium-adjusted deltas [17]. Premium-adjusted call deltas are not monotone in strike, so the market branch above the delta maximum is returned. Deltas, strikes from delta and delta-neutral ATM strikes agree with QuantLib's BlackDeltaCalculator.
+
+Credit uses piecewise-constant hazards and fixed recovery, independent of rates [19]. Both CDS legs, including the premium accrued on default, are integrated exactly on each segment and agree with adaptive quadrature within 1e-11. Five spread quotes from 60 to 150 bp bootstrap to survival of 0.770 at ten years. Unilateral CVA on a 10 million 5-year FX forward, from a simulated expected-exposure profile, is about USD 41,600. Wrong-way risk, collateral and netting are excluded.
+
+![Curve, FX delta conventions and CDS survival](figures/extensions.png)
+
 ### 9. High-performance computing architecture
 
-The C++20 layer covers analytical European pricing and terminal Monte Carlo. It uses deterministic chunks, streaming moments and a stable reduction order. pybind11 releases the GIL for the native simulation. Python and SciPy provide PDE, Heston, calibration and risk orchestration. FastAPI supplies computed results to the React workstation and SQLite stores experiment metadata and outputs.
+The C++20 layer covers analytical European pricing and terminal Monte Carlo. It uses deterministic chunks, streaming moments and a stable reduction order. pybind11 releases the GIL for the native simulation. Python and SciPy provide PDE, Heston, calibration and risk orchestration. FastAPI supplies computed results to the React workstation and SQLite stores experiment metadata and outputs. Expensive modules run as bounded background jobs in separate processes. Progress is streamed over server-sent events, and cancellation stops the worker process. Imported USD call chains are stored immutably by content hash and can be exported to Parquet with their provenance.
 
 ### 10. Experimental methodology
 
@@ -71,13 +95,24 @@ Twelve Heston prices agreed with a Riccati ODE and Fourier-cosine reference with
 
 At ac43697, Linux passed all 317 tests with the native engine and QuantLib required. Python core statement coverage was 92%. The same 0.1.2 C++ sources passed Release and ASan/UBSan CTest. Windows passed 296 portable tests with 21 live QuantLib skips. Edge verified five viewport sizes, experiment replay and export.
 
+GitHub Actions run 50618724330 at 4fa7ab7 passed 465 tests on Ubuntu, with the native engine and QuantLib required and no skips. Python core statement coverage was 93.54%. It also passed Release and sanitizer CTest, notebook execution, npm audit with no high-severity findings, Chromium acceptance at five viewport sizes, and container persistence after recreation. All 25 research notebooks execute with assertions. The first four workstation tasks were merged in trial onto 4fa7ab7 and passed the same suite plus Edge acceptance at five viewport sizes.
+
 ### 12. Performance benchmarks
 
-| Workload | Size | Windows NumPy/SciPy median |
-| --- | ---: | ---: |
-| Antithetic terminal GBM | 1 million paths | 13.074 ms |
-| Portfolio marks and Greeks | 10,000 positions | 78.293 ms |
-| Heston calibration | 78 quotes | 86.363 ms |
+The 20 December rerun on the same Windows NumPy host adds peak traced memory per call. tracemalloc covers Python and NumPy allocations only, so native rows would be lower bounds.
+
+| Workload | Size | Median | Peak traced memory |
+| --- | ---: | ---: | ---: |
+| Antithetic terminal GBM | 1 million paths | 13.649 ms | 1.5 MiB |
+| Portfolio marks and Greeks | 10,000 positions | 84.972 ms | 4.0 MiB |
+| Crank–Nicolson | 320 intervals | 19.067 ms | below 0.1 MiB |
+| Heston surface | 78 quotes | 20.639 ms | 0.2 MiB |
+| Heston calibration | 78 quotes | 493.738 ms | 0.4 MiB |
+| Heston calibration, vega objective, 4 starts | 78 quotes | 1,905 ms | 0.4 MiB |
+| Monte Carlo Greeks, pathwise | 800,000 paths | 51.375 ms | 43.5 MiB |
+| Monte Carlo Greeks, likelihood ratio | 800,000 paths | 53.289 ms | 48.8 MiB |
+
+Fitted exponents give time growing as n^0.91 and memory as n^0.45 for chunked GBM paths. Portfolio marking is linear in both. The Monte Carlo Greeks keep every draw for their standard errors, so memory grows linearly. The default Heston calibration rose from 86 ms at the first checkpoint to 494 ms. The increase comes from the short-maturity convergence check and the Jacobian behind the new standard errors.
 
 <!-- page -->
 
@@ -89,13 +124,13 @@ At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and
 
 ### 14. Limitations
 
-Experiments use synthetic data and flat rates. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
+Experiments use synthetic data, and the option studies use flat rates. Calibration standard errors are local and asymptotic. The rates, FX and credit modules omit calendars, day counts, multi-curve discounting, smile construction, exposure simulation, collateral and wrong-way risk. They are not suitable for trade booking. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
 
 The Linux baseline measurements were 25.479 ms with one worker and 12.065 ms with four for one million antithetic paths on a two-CPU-quota AMD EPYC 7763 VM. At 10,000 paths four workers were slightly slower. Hardware and engine differences preclude a cross-platform speedup claim.
 
 ### 15. Future research
 
-Validate calibration and backtests on licensed observed quotes and returns. Extend factor maps to currencies and rate curves. Add independent hedge performance studies across contract, jump, and volatility regimes. Further validation should measure tail accuracy on additional payoff types and under changes in market regime.
+Validate calibration and backtests on licensed observed quotes and returns. Connect the rates and FX extensions to the portfolio factor maps, and add multi-curve discounting and an FX smile. Add independent hedge performance studies across contract, jump, and volatility regimes. Further validation should measure tail accuracy on additional payoff types and under changes in market regime.
 
 <!-- page -->
 
@@ -113,3 +148,10 @@ Validate calibration and backtests on licensed observed quotes and returns. Exte
 10. Hagan, P. S., Kumar, D., Lesniewski, A. S., and Woodward, D. E. (2002). [Managing Smile Risk](https://www.wilmott.com/managing-smile-risk/).
 11. Boyd, S., and Vandenberghe, L. (2004). [Convex Optimization](https://web.stanford.edu/~boyd/cvxbook/).
 12. Fang, F., and Oosterlee, C. W. (2008). [A Novel Pricing Method for European Options Based on Fourier-Cosine Series Expansions](https://epubs.siam.org/doi/10.1137/080718061).
+13. Broadie, M., and Glasserman, P. (1996). [Estimating Security Price Derivatives Using Simulation](https://doi.org/10.1287/mnsc.42.2.269). Management Science 42(2).
+14. Black, F. (1976). [The Pricing of Commodity Contracts](https://doi.org/10.1016/0304-405X(76)90024-6). Journal of Financial Economics 3.
+15. Bachelier, L. (1900). Théorie de la spéculation. Annales scientifiques de l'École Normale Supérieure 17.
+16. Garman, M. B., and Kohlhagen, S. W. (1983). [Foreign Currency Option Values](https://doi.org/10.1016/S0261-5606(83)80001-1). Journal of International Money and Finance 2(3).
+17. Reiswich, D., and Wystup, U. (2010). A Guide to FX Options Quoting Conventions. The Journal of Derivatives 18(2).
+18. Hagan, P. S., and West, G. (2006). Interpolation Methods for Curve Construction. Applied Mathematical Finance 13(2).
+19. O'Kane, D. (2008). Modelling Single-name and Multi-name Credit Derivatives. Wiley.
