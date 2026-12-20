@@ -13,9 +13,10 @@ Three estimators of delta, gamma and vega share one set of terminal normals:
 Each estimate carries its standard error. A closed-form reference is available from
 finos_core.analytics.greeks for comparison.
 """
-from math import exp, sqrt
+from math import exp, log, sqrt
 
 import numpy as np
+from scipy.special import ndtr
 
 PAYOFFS = ("call", "put", "digital_call", "digital_put")
 METHODS = ("pathwise", "likelihood_ratio", "finite_difference")
@@ -109,6 +110,18 @@ def mc_sensitivities(s, k, t, r, q, v, *, payoff="call", method="pathwise", path
     return result
 
 
+def digital_greeks(s, k, t, r, q, v, call=True):
+    """Closed-form price, delta, gamma and vega of a cash-or-nothing digital paying 1."""
+    w = v*sqrt(t)
+    d1 = (log(s/k) + (r - q)*t)/w + w/2
+    d2 = d1 - w
+    disc = exp(-r*t)
+    density = exp(-d2*d2/2)/sqrt(2*np.pi)
+    sign = 1 if call else -1
+    return dict(price=disc*float(ndtr(sign*d2)), delta=sign*disc*density/(s*w),
+                gamma=-sign*disc*density*d1/(s*s*w*w), vega=-sign*disc*density*d1/v)
+
+
 def _pair(samples, antithetic):
     """Average antithetic pairs so the standard error counts independent pairs."""
     if not antithetic:
@@ -117,4 +130,4 @@ def _pair(samples, antithetic):
     return .5*(samples[:half] + samples[half:])
 
 
-__all__ = ["mc_sensitivities", "PAYOFFS", "METHODS"]
+__all__ = ["mc_sensitivities", "digital_greeks", "PAYOFFS", "METHODS"]

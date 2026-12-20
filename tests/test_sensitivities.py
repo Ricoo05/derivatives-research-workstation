@@ -78,3 +78,35 @@ def test_estimates_are_reproducible_and_inputs_validated():
         with pytest.raises(ValueError):
             mc_sensitivities(100, 100, 1, 0, 0, .2, **kwargs)
     assert np.isfinite(mc_sensitivities(100, 100, 1, 0, 0, .2, antithetic=False, paths=2_001)["price"]["value"])
+
+
+@pytest.mark.parametrize("call", [True, False])
+def test_digital_closed_form_matches_finite_differences(call):
+    from finos_core.sensitivities import digital_greeks
+    args, h = (100, 105, .5, .02, .01, .3), 1e-4
+    g = digital_greeks(*args, call)
+    def at(i, dx):
+        a = list(args); a[i] += dx
+        return digital_greeks(*a, call)
+    assert g["delta"] == pytest.approx((at(0, h)["price"]-at(0, -h)["price"])/(2*h), rel=1e-6)
+    assert g["gamma"] == pytest.approx((at(0, h)["delta"]-at(0, -h)["delta"])/(2*h), rel=1e-5)
+    assert g["vega"] == pytest.approx((at(5, h)["price"]-at(5, -h)["price"])/(2*h), rel=1e-6)
+    assert digital_greeks(*args, True)["price"] + digital_greeks(*args, False)["price"] == pytest.approx(exp(-.02*.5))
+
+
+def test_pricing_api_reports_mc_greeks_with_reference(tmp_path, monkeypatch):
+    monkeypatch.setenv("FINOS_DB", str(tmp_path / "db.sqlite"))
+    from fastapi.testclient import TestClient
+    from backend.app import app
+    with TestClient(app) as client:
+        for payoff, method in (("vanilla", "pathwise"), ("digital", "likelihood_ratio")):
+            body = {"module": "pricing", "settings": {"call": False, "paths": 4096, "mc_sensitivities":
+                    {"method": method, "payoff": payoff, "paths": 200_000}}}
+            response = client.post("/api/run", json=body)
+            assert response.status_code == 200, response.text
+            mc = response.json()["result"]["mc_sensitivities"]
+            assert mc["payoff"] == ("put" if payoff == "vanilla" else "digital_put")
+            assert abs(mc["delta"]["value"] - mc["reference"]["delta"]) <= 5*mc["delta"]["standard_error"]
+        american = {"module": "pricing", "settings": {"exercise_style": "american",
+                                                      "mc_sensitivities": {"method": "pathwise"}}}
+        assert client.post("/api/run", json=american).status_code == 422

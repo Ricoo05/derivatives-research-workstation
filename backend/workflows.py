@@ -22,6 +22,7 @@ from finos_core.risk import risk,hedge
 from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
 from finos_core.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
 from finos_core.stress import MarketStress,scenario_matrix
+from finos_core.sensitivities import digital_greeks, mc_sensitivities
 from finos_core.ssvi import SSVISurface,calibrate_ssvi,check_static_arbitrage
 from .schemas import Settings,HestonParameters
 
@@ -104,9 +105,27 @@ def pricing(c):
     x=np.linspace(c.spot*.65,c.spot*1.35,71)
     curve=[price(Contract(s,*args[1:])) for s in x]
     mesh = european_grid(c.vol, c.years)
-    return dict(analytical=exact,pde=european_pde(*args, **mesh),pde_grid=mesh,
-                mc=runs[-1],convergence=runs,greeks=greeks(*args),
-                spots=x.tolist(),curve=curve,payoff=np.maximum((1 if c.call else -1)*(x-c.strike),0).tolist())
+    result = dict(analytical=exact,pde=european_pde(*args, **mesh),pde_grid=mesh,
+                  mc=runs[-1],convergence=runs,greeks=greeks(*args),
+                  spots=x.tolist(),curve=curve,payoff=np.maximum((1 if c.call else -1)*(x-c.strike),0).tolist())
+    if c.mc_sensitivities is not None:
+        result["mc_sensitivities"] = mc_greeks(c)
+    return result
+
+
+def mc_greeks(c):
+    m = c.mc_sensitivities
+    side = "call" if c.call else "put"
+    payoff = side if m.payoff == "vanilla" else f"digital_{side}"
+    estimate = mc_sensitivities(c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, payoff=payoff,
+                                method=m.method, paths=m.paths, seed=c.seed, bump=m.bump)
+    if m.payoff == "vanilla":
+        exact = greeks(c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call)
+        estimate["reference"] = dict(price=price(Contract(c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call)),
+                                     delta=exact["delta"], gamma=exact["gamma"], vega=exact["vega"])
+    else:
+        estimate["reference"] = digital_greeks(c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call)
+    return estimate
 
 def american_pricing(c):
     args = c.spot, c.strike, c.years, c.rate, c.dividend, c.vol, c.call
@@ -253,6 +272,8 @@ def execute(module,c,market_snapshot=None):
         return basket_pricing(c)
     if module=="pricing":
         if c.exercise_style=="american":
+            if c.mc_sensitivities is not None:
+                raise ValueError("Monte Carlo sensitivities apply to the European contract only")
             return american_pricing(c)
         result = pricing(c)
         if c.fft is not None:

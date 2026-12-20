@@ -31,6 +31,14 @@ class FFTSettings(StrictModel):
     points: Literal[4096, 8192, 16384] = 8192
     damping: float = Field(1.5, ge=.2, le=4)
 
+class MCSensitivitySettings(StrictModel):
+    method: Literal["pathwise", "likelihood_ratio", "finite_difference"] = Field(
+        "pathwise", description="Pathwise, likelihood-ratio or common-random-number finite-difference estimator.")
+    payoff: Literal["vanilla", "digital"] = Field(
+        "vanilla", description="The contract's call or put, or the cash-or-nothing digital with the same strike.")
+    paths: int = Field(200_000, ge=1_000, le=2_000_000, multiple_of=2)
+    bump: float = Field(1e-2, ge=1e-5, le=.2, description="Relative spot bump and absolute vol bump.")
+
 class BasketAsset(StrictModel):
     spot: float = Field(ge=1, le=10000)
     dividend: float = Field(ge=0, le=.2)
@@ -162,6 +170,8 @@ class Settings(HestonParameters):
         None, description="Optional Longstaff–Schwartz comparison in the American pricing laboratory."
     )
     fft: FFTSettings | None = Field(None, description="Optional European strike-grid comparison.")
+    mc_sensitivities: MCSensitivitySettings | None = Field(
+        None, description="Optional Monte Carlo Greeks with standard errors for the European contract.")
     seed:int=Field(42,ge=0,le=2147483647)
     steps:int=Field(96,ge=8,le=512)
     paths:int=Field(65536,ge=1024,le=1000000,multiple_of=2)
