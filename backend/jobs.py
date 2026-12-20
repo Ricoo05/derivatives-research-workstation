@@ -57,7 +57,7 @@ def worker_lock(database):
 
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
-            raise RuntimeError("This FINOS database already has a job worker") from exc
+            raise RuntimeError("This workstation database already has a job worker") from exc
         yield
 
 
@@ -100,7 +100,7 @@ class JobQueue:
                     WHERE status='running'
                 """, (now(),))
                 con.execute("UPDATE jobs SET status='cancelled', finished=? WHERE status='cancelling'", (now(),))
-            worker = Thread(target=self._serve, name="finos-jobs")
+            worker = Thread(target=self._serve, name="derivws-jobs")
             worker.start()
             try:
                 yield self
@@ -177,13 +177,13 @@ class JobQueue:
                     self._calculate(row["id"], row["spec"])
                     continue
             except sqlite3.Error:
-                logger.exception("Could not read or update the FINOS job queue")
+                logger.exception("Could not read or update the workstation job queue")
             self.wake.wait(0.25)
             self.wake.clear()
 
     def _calculate(self, uid, spec):
         try:
-            with TemporaryDirectory(prefix="finos-job-") as temp:
+            with TemporaryDirectory(prefix="derivws-job-") as temp:
                 request, response = Path(temp) / "spec.json", Path(temp) / "result.json"
                 request.write_text(spec, encoding="utf8")
                 error = self._run_process(uid, request, response)
@@ -196,7 +196,7 @@ class JobQueue:
                 else:
                     self._finish(uid, payload=json.dumps(result["payload"], allow_nan=False))
         except (OSError, ValueError, KeyError):
-            logger.exception("FINOS job %s did not produce a valid result", uid)
+            logger.exception("Workstation job %s did not produce a valid result", uid)
             self._finish(uid, error="Calculation worker failed")
 
     def _run_process(self, uid, request, response):

@@ -9,8 +9,8 @@
 !cpp/
 !cpp/**
 !python/
-!python/finos_core/
-!python/finos_core/*.py
+!python/deriv_workstation/
+!python/deriv_workstation/*.py
 !backend/
 !backend/*.py
 !benchmarks/

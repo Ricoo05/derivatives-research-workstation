@@ -1,12 +1,12 @@
-# FINOS Core
+# Derivatives Research Workstation
 
-FINOS Core is a local quantitative research workstation for stochastic derivatives valuation, calibration and portfolio risk. The reference snapshot contains synthetic equity options with flat rates and continuous dividend yield. This is an independent project with no institutional affiliation.
+Derivatives Research Workstation is a local quantitative research tool for stochastic derivatives valuation, calibration, portfolio risk, rates, FX and counterparty credit. The reference snapshot contains synthetic equity options with flat rates and continuous dividend yield. This is an independent project with no institutional affiliation.
 
 ![Local research workbench running Heston QE-M in Edge](docs/screenshots/workbench-qem.png)
 
 ## Review the evidence
 
-For a short technical walkthrough, start with the [research report](research/reports/finos-core.pdf) and [reproducible notebooks](research/notebooks). The [interview guide](docs/portfolio.md) follows an option from valuation through calibration, portfolio risk and hedging.
+For a short technical walkthrough, start with the [research report](research/reports/derivatives-workstation.pdf) and [reproducible notebooks](research/notebooks). The [interview guide](docs/portfolio.md) follows an option from valuation through calibration, portfolio risk and hedging.
 
 | Question | Measured result | Reproduce |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ npm run build --prefix frontend
 python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the workstation](http://127.0.0.1:8000) or [the API schema](http://127.0.0.1:8000/docs). The workspace stores experiments in SQLite under `.local`. On Windows machines with application restrictions on native tooling, use `npm run build:portable --prefix frontend`. To explicitly select the NumPy pricing backend, set `FINOS_ENGINE=numpy`. Set `FINOS_ENGINE=native` to require the compiled backend.
+Open [the workstation](http://127.0.0.1:8000) or [the API schema](http://127.0.0.1:8000/docs). The workspace stores experiments in SQLite under `.local`. On Windows machines with application restrictions on native tooling, use `npm run build:portable --prefix frontend`. To explicitly select the NumPy pricing backend, set `DERIVWS_ENGINE=numpy`. Set `DERIVWS_ENGINE=native` to require the compiled backend.
 
 With Docker running Linux containers, run `docker compose up --build --wait` and open the same workstation URL. Compose binds the app to loopback and stores experiments in a named volume that survives `docker compose down`. The image requires the C++ engine, runs as an unprivileged user, and serves the compiled frontend through FastAPI.
 
@@ -40,7 +40,7 @@ Use `GET /api/models` to discover workflow names, model selectors, exercise styl
 
 Submit the same JSON body accepted by `POST /api/run` to `POST /api/jobs`. The service returns HTTP 202 with a job ID. Read the job with `GET /api/jobs/{id}` or subscribe to `GET /api/jobs/{id}/events` for status changes. A successful job includes the same payload as `/api/run`. Use `DELETE /api/jobs/{id}` to cancel pending or active work. Cancellation of active work may briefly report `cancelling` while the service stops the calculation process. A connected event stream ends on success, failure or cancellation.
 
-The service runs one background calculation at a time. `FINOS_JOB_LIMIT` caps active and pending jobs combined (default 8). A full queue returns HTTP 429. `FINOS_JOB_TIMEOUT` sets the execution limit in seconds (default 180). These limits apply to background jobs. The existing synchronous API and experiment history continue to work. The SQLite database stores queued jobs and completed outputs. Pending work resumes after restart. An interrupted calculation is recorded as failed because the original process cannot be resumed. Run one service process per database. The event stream reports lifecycle states. Individual numerical algorithms do not emit percentage estimates.
+The service runs one background calculation at a time. `DERIVWS_JOB_LIMIT` caps active and pending jobs combined (default 8). A full queue returns HTTP 429. `DERIVWS_JOB_TIMEOUT` sets the execution limit in seconds (default 180). These limits apply to background jobs. The existing synchronous API and experiment history continue to work. The SQLite database stores queued jobs and completed outputs. Pending work resumes after restart. An interrupted calculation is recorded as failed because the original process cannot be resumed. Run one service process per database. The event stream reports lifecycle states. Individual numerical algorithms do not emit percentage estimates.
 
 ## Calibrate from an imported option chain
 
@@ -51,7 +51,7 @@ The service labels the snapshot as imported user data and stores a version keyed
 ## Examine a European option
 
 ```python
-from finos_core import Contract, ENGINE, monte_carlo, price
+from deriv_workstation import Contract, ENGINE, monte_carlo, price
 
 contract = Contract(100, 100, 1, 0.05, 0, 0.2, True)
 estimate, standard_error = monte_carlo(contract, 100_000, 42, True, 4)
@@ -63,16 +63,16 @@ The pricing laboratory compares Black–Scholes–Merton, Crank–Nicolson and a
 Select American exercise in the pricing laboratory to compare the fine-grid valuation with the European reference and immediate exercise value. The lab reports results for 400 and 800 intervals in both dimensions. The Python example below uses the default 400-interval grid and returns about $6.08505 for the one-year put. Both entry points use flat rates, constant volatility and a continuous dividend yield. [Grid refinement and independent references](docs/validation.md#american-exercise)
 
 ```python
-from finos_core.pde import american_pde
+from deriv_workstation.pde import american_pde
 
 put = american_pde(s=100, k=100, t=1, r=0.05, q=0, v=0.20, call=False)
 ```
 
-Turn on Longstaff–Schwartz in the pricing laboratory to compare the PDE with a simulated policy on equally spaced exercise dates. The lab saves the schedule, path counts, and seed with the experiment. Python users can call `finos_core.lsm.longstaff_schwartz` with the same market inputs. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
+Turn on Longstaff–Schwartz in the pricing laboratory to compare the PDE with a simulated policy on equally spaced exercise dates. The lab saves the schedule, path counts, and seed with the experiment. Python users can call `deriv_workstation.lsm.longstaff_schwartz` with the same market inputs. [Longstaff–Schwartz validation](docs/validation.md#longstaffschwartz-exercise-policy)
 
-Python users can also select `scheme="qe_m"` on `finos_core.processes.paths` or `terminal_paths` for martingale-corrected Heston quadratic-exponential simulation. [Variance moments and option price comparisons](docs/validation.md#heston-quadratic-exponential-simulation)
+Python users can also select `scheme="qe_m"` on `deriv_workstation.processes.paths` or `terminal_paths` for martingale-corrected Heston quadratic-exponential simulation. [Variance moments and option price comparisons](docs/validation.md#heston-quadratic-exponential-simulation)
 
-Enable the optional FFT strike comparison in the European pricing lab to compare Carr–Madan with the reference for the selected BSM or Heston model. The lab reports the effect of extending the frequency cutoff and widening the log-strike period. The Python entry points are `finos_core.fft.bsm_fft` and `heston_fft`. [Carr–Madan grid study and benchmarks](docs/validation.md#carrmadan-fft)
+Enable the optional FFT strike comparison in the European pricing lab to compare Carr–Madan with the reference for the selected BSM or Heston model. The lab reports the effect of extending the frequency cutoff and widening the log-strike period. The Python entry points are `deriv_workstation.fft.bsm_fft` and `heston_fft`. [Carr–Madan grid study and benchmarks](docs/validation.md#carrmadan-fft)
 
 ```mermaid
 flowchart LR
@@ -86,7 +86,7 @@ flowchart LR
 ## Price jump-diffusion options
 
 ```python
-from finos_core.merton import MertonJumps, merton_series
+from deriv_workstation.merton import MertonJumps, merton_series
 
 jumps = MertonJumps(intensity=0.6, mean_log_jump=-0.12, jump_vol=0.25)
 result = merton_series(100, [90, 100, 110], 1, 0.035, 0.012, 0.20, jumps)
@@ -98,8 +98,8 @@ Select Merton in the workbench for jump-diffusion paths or in the European prici
 ## Price a multi-asset basket
 
 ```python
-from finos_core.basket import arithmetic_basket_mc
-from finos_core.multiasset import CorrelatedGBM
+from deriv_workstation.basket import arithmetic_basket_mc
+from deriv_workstation.multiasset import CorrelatedGBM
 
 market = CorrelatedGBM([95, 110], 0.04, [0.01, 0.025], [0.22, 0.34], [[1, 0.55], [0.55, 1]])
 estimate = arithmetic_basket_mc(market, [0.45, 0.55], strike=102, t=1.25)
@@ -111,7 +111,7 @@ The basket laboratory edits two to six underlyings and their pair correlations, 
 ## Compare randomized Sobol pricing
 
 ```python
-from finos_core.rqmc import SobolSettings, asian_rqmc
+from deriv_workstation.rqmc import SobolSettings, asian_rqmc
 
 estimate = asian_rqmc(100, 100, [0.25, 0.5, 0.75, 1], 0.05, 0.01, 0.2,
                       settings=SobolSettings(points_per_scramble=4096, scrambles=16))
@@ -123,7 +123,7 @@ The Asian laboratory exposes equally spaced fixings and Brownian bridge or chron
 ## Compare barrier monitoring
 
 ```python
-from finos_core.barrier import barrier_mc, continuous_barrier_price
+from deriv_workstation.barrier import barrier_mc, continuous_barrier_price
 
 contract = (100, 100, 1, 0.05, 0.01, 0.20, 90)
 continuous = continuous_barrier_price(*contract, direction="down")
@@ -136,7 +136,7 @@ The Barrier laboratory compares the continuous reference with the selected monit
 ## Price a lookback put
 
 ```python
-from finos_core.lookback import continuous_lookback_price, lookback_mc
+from deriv_workstation.lookback import continuous_lookback_price, lookback_mc
 
 market = (100, 0.5, 0.10, 0, 0.30)
 continuous = continuous_lookback_price(*market, call=False, prior_extremum=110)
@@ -149,7 +149,7 @@ Omit the strike for a floating lookback or supply `strike` for a fixed-strike pa
 ## Fit a SABR volatility smile
 
 ```python
-from finos_core.sabr import SABRParameters, calibrate_sabr, sabr_implied_volatility
+from deriv_workstation.sabr import SABRParameters, calibrate_sabr, sabr_implied_volatility
 
 strikes = [80, 90, 100, 110, 120]
 synthetic = sabr_implied_volatility(100, strikes, 1, SABRParameters(2.0, 0.5, 0.45, -0.4))
@@ -163,7 +163,7 @@ The Python API fits one expiry at a time with fixed beta and optional quote weig
 
 ```python
 import numpy as np
-from finos_core.ssvi import SSVISurface, calibrate_ssvi, check_static_arbitrage
+from deriv_workstation.ssvi import SSVISurface, calibrate_ssvi, check_static_arbitrage
 
 k = np.array([-0.30, -0.15, 0.0, 0.15, 0.30])  # log(strike / forward)
 t = np.array([0.25, 0.5, 1.0, 2.0])
@@ -178,8 +178,8 @@ The fit anchors each maturity to its supplied ATM quote and interpolates in ATM 
 ## Compare hedges with and without a jump model
 
 ```python
-from finos_core.hedging import hedge_model_comparison
-from finos_core.merton import MertonJumps
+from deriv_workstation.hedging import hedge_model_comparison
+from deriv_workstation.merton import MertonJumps
 
 study = hedge_model_comparison(
     100, 100, 1, .035, .012, .20, MertonJumps(.8, -.22, .28),
@@ -193,7 +193,7 @@ The two stock hedges use the same opening option premium, transaction-cost rate 
 
 ## Backtest one-day portfolio VaR
 
-In Portfolio Risk, select Backtest to compare historical simulation, delta-normal, delta–gamma and Monte Carlo. The lab uses a seeded synthetic return tape. The Python API `finos_core.backtesting.portfolio_backtest` accepts a chronological log-return series for the same walk-forward checks. The Assets study in Portfolio Risk compares full-revaluation risk across three correlated synthetic underlyings and attributes expected shortfall by underlying and position. [Loss conventions and validation](docs/validation.md#walk-forward-portfolio-var-backtesting)
+In Portfolio Risk, select Backtest to compare historical simulation, delta-normal, delta–gamma and Monte Carlo. The lab uses a seeded synthetic return tape. The Python API `deriv_workstation.backtesting.portfolio_backtest` accepts a chronological log-return series for the same walk-forward checks. The Assets study in Portfolio Risk compares full-revaluation risk across three correlated synthetic underlyings and attributes expected shortfall by underlying and position. [Loss conventions and validation](docs/validation.md#walk-forward-portfolio-var-backtesting)
 
 ## Compare combined market stresses
 
@@ -201,16 +201,16 @@ In Scenario Analysis, select Matrix to edit hypothetical changes to spot, implie
 
 ## C++ example
 
-Link against the CMake target `finos`. Worker threads simulate deterministic blocks and the caller merges the results in block order.
+Link against the CMake target `derivws`. Worker threads simulate deterministic blocks and the caller merges the results in block order.
 
 ```cpp
-#include "finos/pricing.hpp"
+#include "derivws/pricing.hpp"
 #include <iostream>
 
 int main() {
-    const finos::Contract call{100, 100, 1, 0.05, 0, 0.2, true};
-    const auto mc = finos::monte_carlo(call, 100000, 42, true, 4);
-    std::cout << finos::price(call) << " " << mc.value << " " << mc.standard_error << '\n';
+    const derivws::Contract call{100, 100, 1, 0.05, 0, 0.2, true};
+    const auto mc = derivws::monte_carlo(call, 100000, 42, true, 4);
+    std::cout << derivws::price(call) << " " << mc.value << " " << mc.standard_error << '\n';
 }
 ```
 
@@ -220,21 +220,21 @@ int main() {
 cmake -S . -B build
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-python -m pytest --cov=finos_core
+python -m pytest --cov=deriv_workstation
 python -m playwright install chromium
 python -m scripts.browser_acceptance
 python -m scripts.benchmark --output .local/benchmark.json
 ```
 
-The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `FINOS_BROWSER_CHANNEL=msedge` to use installed Edge. [Validation results and test logs](docs/validation.md) · [Windows samples](benchmarks/results.json) · [Linux native samples](benchmarks/linux-native-c13e339.json) · [Engineering progress](docs/engineering-progress.md)
+The browser acceptance script starts a separate loopback server and temporary database. It saves genuine application screenshots under `docs/screenshots`. Set `DERIVWS_BROWSER_CHANNEL=msedge` to use installed Edge. [Validation results and test logs](docs/validation.md) · [Windows samples](benchmarks/results.json) · [Linux native samples](benchmarks/linux-native-c13e339.json) · [Engineering progress](docs/engineering-progress.md)
 
-With `FINOS_ENGINE=native`, the benchmark runs C++ and NumPy antithetic Monte Carlo on the same host, with fixed inputs and five timings per configuration. The estimates use different pseudorandom streams and are compared with the same analytical price. Omitting `--output` updates the workstation's benchmark data.
+With `DERIVWS_ENGINE=native`, the benchmark runs C++ and NumPy antithetic Monte Carlo on the same host, with fixed inputs and five timings per configuration. The estimates use different pseudorandom streams and are compared with the same analytical price. Omitting `--output` updates the workstation's benchmark data.
 
 To verify the Python release artifacts, install `build==1.6.1` and run `python -m build`. The builder creates a source archive, then compiles the native wheel from that archive. CI installs that wheel before running the tests. The wheel contains the numerical library. The workstation also uses the backend and UI in the Git checkout.
 
 ## Reproduce the research
 
-The report covers convergence, variance reduction, independent Heston verification, calibration holdout, portfolio risk and benchmark results. It includes two generated figures and documents the synthetic design and the native validation status. [Research report PDF](research/reports/finos-core.pdf) · [Report source](research/reports/finos-core.md) · [Notebook sources](research/notebooks)
+The report covers convergence, variance reduction, independent Heston verification, calibration holdout, portfolio risk and benchmark results. It includes two generated figures and documents the synthetic design and the native validation status. [Research report PDF](research/reports/derivatives-workstation.pdf) · [Report source](research/reports/derivatives-workstation.md) · [Notebook sources](research/notebooks)
 
 ```text
 python -m pip install -r research/requirements.txt
@@ -243,6 +243,6 @@ python -m research.studies
 python -m research.render_report
 ```
 
-Run those commands from the repository root. Select `FINOS_ENGINE=numpy` to reproduce the portable checkpoint. Use `FINOS_ENGINE=native` on a compatible runner to require C++ and execute the native performance comparison. Notebook sources have clean output cells. The execution command evaluates each one in a fresh local kernel. For interactive use, start Jupyter from the repository root with a kernel from the same environment.
+Run those commands from the repository root. Select `DERIVWS_ENGINE=numpy` to reproduce the portable checkpoint. Use `DERIVWS_ENGINE=native` on a compatible runner to require C++ and execute the native performance comparison. Notebook sources have clean output cells. The execution command evaluates each one in a fresh local kernel. For interactive use, start Jupyter from the repository root with a kernel from the same environment.
 
 The project source is available under the [MIT License](LICENSE). Dependencies retain their respective licenses. [Dependency notices](docs/dependencies.md)

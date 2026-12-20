@@ -10,7 +10,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
-from finos_core import ENGINE
+from deriv_workstation import ENGINE
 from .extensions import (CreditRequest, CurveRequest, ExposureRequest, FXRequest, MultiCurveRequest, ScheduleRequest,
                          SmileRequest, credit_analytics, curve_analytics, exposure_analytics, fx_analytics,
                          multicurve_analytics, schedule_analytics, smile_analytics)
@@ -22,13 +22,13 @@ from .workflows import snapshot,execute
 
 ROOT=Path(__file__).resolve().parents[1]
 def database_path():
-    return Path(os.environ.get("FINOS_DB", ROOT / ".local" / "experiments.db"))
+    return Path(os.environ.get("DERIVWS_DB", ROOT / ".local" / "experiments.db"))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    queue = JobQueue(database_path(), max_pending=int(os.getenv("FINOS_JOB_LIMIT", "8")),
-                     timeout=int(os.getenv("FINOS_JOB_TIMEOUT", "180")))
+    queue = JobQueue(database_path(), max_pending=int(os.getenv("DERIVWS_JOB_LIMIT", "8")),
+                     timeout=int(os.getenv("DERIVWS_JOB_TIMEOUT", "180")))
     with queue.serve():
         app.state.jobs = queue
         try:
@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
             del app.state.jobs
 
 
-app = FastAPI(title="FINOS Core research workstation", version="0.1.2", lifespan=lifespan)
+app = FastAPI(title="Derivatives Research Workstation research workstation", version="0.1.2", lifespan=lifespan)
 
 
 def db():

@@ -1,7 +1,7 @@
 // Path-dependent and stochastic-volatility Monte Carlo kernels.
 // Paths are split into fixed blocks with their own seeded generator, so results are
 // identical for any worker count; block moments are merged in block order.
-#include "finos/pricing.hpp"
+#include "derivws/pricing.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-namespace finos {
+namespace derivws {
 namespace {
 struct Moments {
     std::uint64_t n = 0;
@@ -172,4 +172,4 @@ Estimate asian_monte_carlo(const Contract& c, unsigned fixings, std::uint64_t pa
     };
     return run_blocks(paths, seed, threads, payoff);
 }
-}  // namespace finos
+}  // namespace derivws

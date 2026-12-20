@@ -5,17 +5,17 @@ from typing import Literal
 import numpy as np
 from pydantic import Field, model_validator
 
-from finos_core.credit import bootstrap_hazards, cds_legs, cva
-from finos_core.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
-from finos_core.rates import (Deposit, Swap, bond_price, bond_risk, bond_yield, bootstrap, cap_price, flat_curve,
+from deriv_workstation.credit import bootstrap_hazards, cds_legs, cva
+from deriv_workstation.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
+from deriv_workstation.rates import (Deposit, Swap, bond_price, bond_risk, bond_yield, bootstrap, cap_price, flat_curve,
                               key_rate_dv01, par_swap_rate, swap_value)
 
-from finos_core.conventions import Calendar, schedule, year_fraction
-from finos_core.exposure import HullWhite, cva_wrong_way, fx_forward_values, payer_swap_values, profile
-from finos_core.fx_smile import FXSmile
-from finos_core.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, bootstrap_ois,
+from deriv_workstation.conventions import Calendar, schedule, year_fraction
+from deriv_workstation.exposure import HullWhite, cva_wrong_way, fx_forward_values, payer_swap_values, profile
+from deriv_workstation.fx_smile import FXSmile
+from deriv_workstation.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, bootstrap_ois,
                                    bootstrap_projection, fra_dates, ois_par_rate, swap_par_rate)
-from finos_core.multicurve import swap_value as _dual_swap_value
+from deriv_workstation.multicurve import swap_value as _dual_swap_value
 
 from .schemas import StrictModel
 

@@ -11,7 +11,7 @@ Three estimators of delta, gamma and vega share one set of terminal normals:
   discontinuous payoffs, noisy as h shrinks.
 
 Each estimate carries its standard error. A closed-form reference is available from
-finos_core.analytics.greeks for comparison.
+deriv_workstation.analytics.greeks for comparison.
 """
 from math import exp, log, sqrt
 

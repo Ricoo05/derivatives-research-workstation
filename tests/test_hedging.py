@@ -3,12 +3,12 @@ from math import exp
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.analytics import greeks
-from finos_core.hedging import (
+from deriv_workstation import Contract, price
+from deriv_workstation.analytics import greeks
+from deriv_workstation.hedging import (
     HedgeExecution, HedgeOption, hedge_greeks_comparison, hedge_model_comparison,
 )
-from finos_core.merton import MertonJumps, merton_delta, merton_series
+from deriv_workstation.merton import MertonJumps, merton_delta, merton_series
 
 
 @pytest.mark.parametrize("call", [False, True])

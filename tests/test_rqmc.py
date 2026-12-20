@@ -7,9 +7,9 @@ from scipy.integrate import quad
 from scipy.special import ndtr, ndtri
 from scipy.stats import qmc, t as student_t
 
-from finos_core import Contract, price
-from finos_core.multiasset import CorrelatedGBM
-from finos_core.rqmc import (
+from deriv_workstation import Contract, price
+from deriv_workstation.multiasset import CorrelatedGBM
+from deriv_workstation.rqmc import (
     SobolSettings, _bridge_schedule, _bridge_values, _sobol_estimate,
     asian_rqmc, basket_rqmc, european_rqmc,
 )

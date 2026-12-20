@@ -7,7 +7,7 @@ from scipy.stats import norm
 
 from backend.app import run
 from backend.schemas import Run
-from finos_core.pde import american_pde, european_pde
+from deriv_workstation.pde import american_pde, european_pde
 
 
 @pytest.mark.parametrize("call", [True, False])

@@ -32,7 +32,7 @@ interface SortState{
 const MIN_COL_WIDTH=64;
 const MAX_COL_WIDTH=420;
 const SELECT_COL_WIDTH=34;
-const STORAGE_PREFIX='finos.grid.v1.';
+const STORAGE_PREFIX='derivws.grid.v1.';
 
 function readPrefs(gridId:string):Partial<GridPrefs>{
  try{
@@ -339,7 +339,7 @@ export function DataGrid<Row>({
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');
   a.href=url;
-  a.download=`finos-${gridId}.csv`;
+  a.download=`derivws-${gridId}.csv`;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
  }

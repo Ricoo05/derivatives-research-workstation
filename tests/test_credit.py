@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from finos_core.credit import HazardCurve, bootstrap_hazards, cds_legs, cds_value, cva
-from finos_core.rates import Curve, flat_curve
+from deriv_workstation.credit import HazardCurve, bootstrap_hazards, cds_legs, cds_value, cva
+from deriv_workstation.rates import Curve, flat_curve
 
 R, LAM, REC = .03, .02, .4
 

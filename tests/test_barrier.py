@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from finos_core import Contract, price
-from finos_core.barrier import barrier_mc, continuous_barrier_price
+from deriv_workstation import Contract, price
+from deriv_workstation.barrier import barrier_mc, continuous_barrier_price
 
 
 @pytest.mark.parametrize("level,direction,call", [

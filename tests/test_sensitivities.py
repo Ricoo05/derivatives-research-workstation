@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from scipy.stats import norm
 
-from finos_core.analytics import greeks
-from finos_core.sensitivities import mc_sensitivities
+from deriv_workstation.analytics import greeks
+from deriv_workstation.sensitivities import mc_sensitivities
 
 CASES = [(100, 110, .7, .04, .02, .25), (90, 80, 1.5, .01, .03, .4), (100, 100, .05, 0, 0, .15)]
 
@@ -82,7 +82,7 @@ def test_estimates_are_reproducible_and_inputs_validated():
 
 @pytest.mark.parametrize("call", [True, False])
 def test_digital_closed_form_matches_finite_differences(call):
-    from finos_core.sensitivities import digital_greeks
+    from deriv_workstation.sensitivities import digital_greeks
     args, h = (100, 105, .5, .02, .01, .3), 1e-4
     g = digital_greeks(*args, call)
     def at(i, dx):
@@ -95,7 +95,7 @@ def test_digital_closed_form_matches_finite_differences(call):
 
 
 def test_pricing_api_reports_mc_greeks_with_reference(tmp_path, monkeypatch):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "db.sqlite"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "db.sqlite"))
     from fastapi.testclient import TestClient
     from backend.app import app
     with TestClient(app) as client:

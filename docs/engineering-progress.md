@@ -47,7 +47,7 @@ Validated commit `c13e339` with 67 passing Python tests, including live QuantLib
 
 ## Workbench reference layout
 
-The default workspace follows the supplied FINOS Core concept with normalized stochastic paths, the volatility surface and Monte Carlo convergence next to the model inspector. The primary spot index starts at 100. Secondary valuation and distribution panels open on demand. The inspector displays the actual discretization used by the selected simulation.
+The default workspace follows the supplied Derivatives Research Workstation concept with normalized stochastic paths, the volatility surface and Monte Carlo convergence next to the model inspector. The primary spot index starts at 100. Secondary valuation and distribution panels open on demand. The inspector displays the actual discretization used by the selected simulation.
 
 ## Python release artifacts
 
@@ -98,8 +98,8 @@ Local artifacts in the recovery checkout's `.local/release-artifacts` directory:
 
 | File | SHA-256 |
 | --- | --- |
-| `finos_core_derivatives-0.1.1-cp313-cp313-win_amd64.whl` | `06d1f9908a1635d175cc53183fe64faa6a07679273714e5f86d951cd64040b53` |
-| `finos_core_derivatives-0.1.1.tar.gz` | `b27e2ba5bf916167553c79cf404b2935bf7de5a66eef304f51428abbd34afb7a` |
+| `derivatives_research_workstation-0.1.1-cp313-cp313-win_amd64.whl` | `06d1f9908a1635d175cc53183fe64faa6a07679273714e5f86d951cd64040b53` |
+| `derivatives_research_workstation-0.1.1.tar.gz` | `b27e2ba5bf916167553c79cf404b2935bf7de5a66eef304f51428abbd34afb7a` |
 
 ## Merton jump-diffusion valuation
 
@@ -214,7 +214,7 @@ Claude took over integration from `03de1fc`, which combines the Heston and FFT c
 - `24a0143` adds charm, color and zomma. It also adds pathwise, likelihood-ratio and common-random-number finite-difference Monte Carlo Greeks with standard errors.
 - `baf071d` adds Parquet export of imported chains through the optional `pyarrow` extra. Reading a file back revalidates every quote and checks the content ID.
 
-At `baf071d`, the OneDrive venv without `pyarrow` passed 381 portable tests with 22 skips. A fresh Python 3.13 venv with `pyarrow` passed 384 tests with 21 skips. Edge acceptance passed at all five viewport sizes at `652193b`. The private repository `Ricoo05/finos-core-derivatives` was created for CI. It is separate from the unrelated settlement project.
+At `baf071d`, the OneDrive venv without `pyarrow` passed 381 portable tests with 22 skips. A fresh Python 3.13 venv with `pyarrow` passed 384 tests with 21 skips. Edge acceptance passed at all five viewport sizes at `652193b`. The private repository `Ricoo05/derivatives-research-workstation` was created for CI. It is separate from the unrelated settlement project.
 
 GitHub Actions run 50616156947 on `baf071d` passed every job on Ubuntu:
 - **Native build:** the Release build with `-Werror` and its CTest suite.

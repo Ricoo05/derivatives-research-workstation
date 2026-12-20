@@ -26,20 +26,20 @@ th { background: #e9f1f4; }
 
 def main():
     renderer=MarkdownIt("commonmark",{"breaks":True}).enable("table")
-    source=(ROOT/"finos-core.md").read_text(encoding="utf-8")
+    source=(ROOT/"derivatives-workstation.md").read_text(encoding="utf-8")
     sections=[renderer.render(fragment) for fragment in source.split("<!-- page -->")]
     body="".join(f"<section>{section}</section>" for section in sections)
     for image in (ROOT/"figures").glob("*.png"):
         inline=base64.b64encode(image.read_bytes()).decode("ascii")
         body=body.replace(f'src="figures/{image.name}"',f'src="data:image/png;base64,{inline}"')
-    html=f'<!doctype html><html lang="en"><meta charset="utf-8"><title>FINOS Core research report</title><style>{STYLE}</style>{body}</html>'
+    html=f'<!doctype html><html lang="en"><meta charset="utf-8"><title>Derivatives Research Workstation research report</title><style>{STYLE}</style>{body}</html>'
     with sync_playwright() as playwright:
-        browser=playwright.chromium.launch(channel=os.environ.get("FINOS_BROWSER_CHANNEL"))
+        browser=playwright.chromium.launch(channel=os.environ.get("DERIVWS_BROWSER_CHANNEL"))
         page=browser.new_page()
         page.set_content(html)
-        page.pdf(path=ROOT/"finos-core.pdf",format="A4",print_background=True,display_header_footer=True,
+        page.pdf(path=ROOT/"derivatives-workstation.pdf",format="A4",print_background=True,display_header_footer=True,
                  header_template="<span></span>",
-                 footer_template='<div style="width:100%;padding:0 18mm;color:#536979;font:9px Arial;display:flex;justify-content:space-between"><span>FINOS CORE · RESEARCH</span><span class="pageNumber"></span></div>',
+                 footer_template='<div style="width:100%;padding:0 18mm;color:#536979;font:9px Arial;display:flex;justify-content:space-between"><span>DERIVATIVES RESEARCH WORKSTATION · RESEARCH</span><span class="pageNumber"></span></div>',
                  margin=dict(top="15mm",bottom="17mm",left="18mm",right="18mm"))
         browser.close()
 

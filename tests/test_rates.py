@@ -8,11 +8,11 @@ import pytest
 try:
     import QuantLib as ql
 except ImportError:
-    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+    if os.environ.get("DERIVWS_REQUIRE_QUANTLIB") == "1":
         raise
     ql = None
 
-from finos_core.rates import (Curve, Deposit, Swap, bachelier, black76, bond_price, bond_risk, bond_yield,
+from deriv_workstation.rates import (Curve, Deposit, Swap, bachelier, black76, bond_price, bond_risk, bond_yield,
                               bootstrap, cap_price, flat_curve, key_rate_dv01, par_swap_rate, swap_value)
 
 QUOTES = [Deposit(.25, .031), Deposit(.5, .033), Swap(1, .035), Swap(2, .037, 2), Swap(3, .038, 2),

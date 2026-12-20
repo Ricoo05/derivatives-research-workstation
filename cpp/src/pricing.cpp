@@ -1,8 +1,8 @@
-#include "finos/pricing.hpp"
+#include "derivws/pricing.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-namespace finos {
+namespace derivws {
 void Contract::validate() const {
     for (double x : {spot, strike, years, rate, dividend, vol})
         if (!std::isfinite(x)) throw std::invalid_argument("Inputs must be finite");

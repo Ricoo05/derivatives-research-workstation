@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from finos_core.fx import CONVENTIONS, delta, garman_kohlhagen, strike_from_delta
-from finos_core.fx_smile import FXSmile
+from deriv_workstation.fx import CONVENTIONS, delta, garman_kohlhagen, strike_from_delta
+from deriv_workstation.fx_smile import FXSmile
 
 ARGS = (1.085, .75, .042, .028)
 

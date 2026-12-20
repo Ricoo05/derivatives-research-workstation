@@ -14,7 +14,7 @@ SPEC = {"module": "pricing", "settings": {"paths": 1024}}
 @pytest.fixture
 def job_database(monkeypatch, tmp_path):
     path = tmp_path / "experiments.db"
-    monkeypatch.setenv("FINOS_DB", str(path))
+    monkeypatch.setenv("DERIVWS_DB", str(path))
     return path
 
 
@@ -88,7 +88,7 @@ def delay_worker(monkeypatch):
 
 
 def test_job_capacity_and_cancel_queued_and_running(job_database, monkeypatch):
-    monkeypatch.setenv("FINOS_JOB_LIMIT", "2")
+    monkeypatch.setenv("DERIVWS_JOB_LIMIT", "2")
     ready, processes = delay_worker(monkeypatch)
     with TestClient(app) as client:
         first = submit(client)
@@ -104,7 +104,7 @@ def test_job_capacity_and_cancel_queued_and_running(job_database, monkeypatch):
 
 
 def test_job_timeout_reaps_worker(job_database, monkeypatch):
-    monkeypatch.setenv("FINOS_JOB_TIMEOUT", "1")
+    monkeypatch.setenv("DERIVWS_JOB_TIMEOUT", "1")
     _, processes = delay_worker(monkeypatch)
     with TestClient(app) as client:
         job = await_status(client, submit(client), "failed")

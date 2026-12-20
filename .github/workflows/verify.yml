@@ -1,4 +1,4 @@
-name: Verify FINOS Core
+name: Verify Derivatives Research Workstation
 
 on: [push, pull_request]
 
@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      FINOS_ENGINE: native
-      FINOS_REQUIRE_QUANTLIB: '1'
+      DERIVWS_ENGINE: native
+      DERIVWS_REQUIRE_QUANTLIB: '1'
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
@@ -41,7 +41,7 @@ jobs:
       - run: python -m pip install build==1.6.1
       - run: python -m build
       - run: python -m pip install -c constraints-workstation.txt dist/*.whl -r requirements-dev.txt -r research/requirements.txt
-      - run: python -m pytest --cov=finos_core --cov-report=term-missing --cov-fail-under=90
+      - run: python -m pytest --cov=deriv_workstation --cov-report=term-missing --cov-fail-under=90
       - run: python -m research.pde_review
       - run: python -m research.build_notebooks --execute
       - run: npm ci --prefix frontend

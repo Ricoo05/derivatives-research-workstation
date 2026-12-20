@@ -4,8 +4,8 @@ import json
 from statistics import median
 
 from backend.workflows import european_grid
-from finos_core import Contract, ENGINE, price
-from finos_core.pde import european_pde
+from deriv_workstation import Contract, ENGINE, price
+from deriv_workstation.pde import european_pde
 
 
 def review():

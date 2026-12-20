@@ -5,14 +5,14 @@ import pytest
 try:
     import QuantLib as ql
 except ImportError:
-    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+    if os.environ.get("DERIVWS_REQUIRE_QUANTLIB") == "1":
         raise
     ql = None
-from finos_core import Contract,price,monte_carlo,digital
-from finos_core.analytics import implied_vol,greeks
-from finos_core.heston import heston_calls,calibrate,surface
-from finos_core.pde import european_pde
-from finos_core.processes import paths
+from deriv_workstation import Contract,price,monte_carlo,digital
+from deriv_workstation.analytics import implied_vol,greeks
+from deriv_workstation.heston import heston_calls,calibrate,surface
+from deriv_workstation.pde import european_pde
+from deriv_workstation.processes import paths
 
 @pytest.mark.parametrize("k",[65,100,145])
 @pytest.mark.parametrize("t",[.05,1,3])

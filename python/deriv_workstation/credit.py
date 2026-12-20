@@ -2,7 +2,7 @@
 
 Default arrives at the first jump of a Poisson process with piecewise-constant
 intensity. Recovery is a fixed fraction of par. Interest rates come from a
-finos_core.rates.Curve, whose forwards are piecewise constant, and are
+deriv_workstation.rates.Curve, whose forwards are piecewise constant, and are
 independent of default. On each segment between payment dates, hazard knots
 and curve knots, the discount factor and survival probability are both
 exponential, so the protection leg and the premium accrued on default are

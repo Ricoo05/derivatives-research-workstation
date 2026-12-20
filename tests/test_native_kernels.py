@@ -2,16 +2,16 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.heston import heston_calls
-from finos_core.native_kernels import AVAILABLE
-from finos_core.rqmc import SobolSettings, asian_rqmc
+from deriv_workstation import Contract, price
+from deriv_workstation.heston import heston_calls
+from deriv_workstation.native_kernels import AVAILABLE
+from deriv_workstation.rqmc import SobolSettings, asian_rqmc
 
 pytestmark = pytest.mark.skipif(not AVAILABLE, reason="compiled C++ extension not loaded")
 
 
 def test_heston_qe_m_matches_fourier_and_is_thread_deterministic():
-    from finos_core.native_kernels import heston_monte_carlo
+    from deriv_workstation.native_kernels import heston_monte_carlo
     params = (2., .04, .35, -.65, .05)
     for k, call in ((90., True), (100., True), (110., False)):
         value, error = heston_monte_carlo(100., k, 1., .03, .01, call, params, steps=64, paths=400_000, seed=5)
@@ -25,13 +25,13 @@ def test_heston_qe_m_matches_fourier_and_is_thread_deterministic():
 
 
 def test_heston_without_vol_of_vol_is_black_scholes():
-    from finos_core.native_kernels import heston_monte_carlo
+    from deriv_workstation.native_kernels import heston_monte_carlo
     value, error = heston_monte_carlo(100., 105., .5, .02, 0., True, (1., .09, 0., 0., .09), steps=8, paths=200_000)
     assert abs(value - price(Contract(100., 105., .5, .02, 0., .3, True))) <= 5*error
 
 
 def test_asian_kernel_matches_rqmc_and_geometric_closed_form():
-    from finos_core.native_kernels import asian_monte_carlo, geometric_asian
+    from deriv_workstation.native_kernels import asian_monte_carlo, geometric_asian
     times = np.arange(1, 13)/12
     rqmc = asian_rqmc(100., 100., times, .05, .01, .25, True, settings=SobolSettings(8192, 16, 3))
     value, error = asian_monte_carlo(100., 100., 1., .05, .01, .25, True, fixings=12, paths=400_000, seed=2)
@@ -44,7 +44,7 @@ def test_asian_kernel_matches_rqmc_and_geometric_closed_form():
 
 
 def test_native_validation_errors():
-    from finos_core.native_kernels import asian_monte_carlo, heston_monte_carlo
+    from deriv_workstation.native_kernels import asian_monte_carlo, heston_monte_carlo
     with pytest.raises(ValueError):
         heston_monte_carlo(100., 100., 1., .03, .01, True, (2., .04, .35, -1.5, .05), paths=1000)
     with pytest.raises(ValueError):

@@ -11,7 +11,7 @@ QUOTES = [dict(kind="deposit", maturity=.5, rate=.033), dict(kind="swap", maturi
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "db.sqlite"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "db.sqlite"))
     with TestClient(app) as c:
         yield c
 

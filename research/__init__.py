@@ -1,1 +1,1 @@
-"""Reproducible FINOS studies."""
+"""Reproducible workstation studies."""

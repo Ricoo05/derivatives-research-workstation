@@ -4,7 +4,7 @@ from contextlib import closing
 import pytest
 from fastapi.testclient import TestClient
 from backend.app import app, db
-from finos_core.processes import paths
+from deriv_workstation.processes import paths
 client=TestClient(app)
 
 @pytest.mark.parametrize("module",["workbench","pricing","surface","calibration","risk","scenario","hedging"])
@@ -23,7 +23,7 @@ def test_rejected_scenario():
 
 
 def test_workbench_qem_provenance_and_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     settings = {"seed": 94, "steps": 16, "paths": 1024, "heston_scheme": "qe_m"}
     spec = {"module": "workbench", "settings": settings}
     response = client.post("/api/run", json=spec)
@@ -47,7 +47,7 @@ def test_workbench_qem_provenance_and_replay(monkeypatch, tmp_path):
 
 
 def test_legacy_workbench_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "workbench", "settings": {"steps": 16, "paths": 1024}}
     old = client.post("/api/run", json=spec).json()
     assert old["spec"]["settings"].pop("heston_scheme") == "full_truncation"
@@ -62,7 +62,7 @@ def test_legacy_workbench_replay(monkeypatch, tmp_path):
 
 
 def test_american_pricing(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "pricing", "settings": {"exercise_style": "american", "call": False, "rate": .05, "dividend": 0}}
     response = client.post("/api/run", json=spec)
     assert response.status_code == 200, response.text
@@ -88,7 +88,7 @@ def test_american_pricing(monkeypatch, tmp_path):
 
 
 def test_american_mc_comparison(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "pricing", "settings": {
         "exercise_style": "american", "call": False, "rate": .05, "dividend": 0,
         "american_mc": {"valuation_paths": 32768},
@@ -119,7 +119,7 @@ def test_american_mc_workload_bounds(settings):
 
 
 def test_legacy_european_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "pricing", "settings": {"call": False, "paths": 1024}}
     old = client.post("/api/run", json=spec).json()
     assert old["spec"]["settings"].pop("exercise_style") == "european"
@@ -135,7 +135,7 @@ def test_legacy_european_replay(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("model", ["BSM", "Heston", "Merton"])
 def test_fft_pricing_comparison(model, monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "pricing", "settings": {"call": False, "paths": 1024, "fft": {
         "model": model, "points": 8192, "damping": .5,
     }}}
@@ -157,9 +157,9 @@ def test_fft_pricing_comparison(model, monkeypatch, tmp_path):
 
 
 def test_workbench_merton_paths_and_replay(monkeypatch, tmp_path):
-    from finos_core.merton import MertonJumps
+    from deriv_workstation.merton import MertonJumps
 
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     parameters = {"jump_intensity": 1.4, "mean_log_jump": -.2, "jump_vol": .35}
     spec = {"module": "workbench", "settings": {"model": "Merton", "steps": 16, "paths": 1024, **parameters}}
     response = client.post("/api/run", json=spec)
@@ -180,7 +180,7 @@ def test_workbench_merton_paths_and_replay(monkeypatch, tmp_path):
 
 
 def test_basket_matches_quadrature_and_replays(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "basket", "settings": {"rate": .04, "strike": 102, "years": 1.25}}
     response = client.post("/api/run", json=spec)
     assert response.status_code == 200, response.text
@@ -219,7 +219,7 @@ def test_basket_rejects_indefinite_and_accepts_singular_correlation():
 def test_sobol_api_comparisons(module, monkeypatch, tmp_path):
     import numpy as np
 
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     config = {"points_per_scramble": 4096, "scrambles": 16}
     settings = {"rate": .05, "dividend": .01, "paths": 1024, "sobol": config,
                 "asian": {"fixings": 2, "bridge": False, "sobol": config}}
@@ -252,7 +252,7 @@ def test_rejects_unsupported_sobol_points():
 
 @pytest.mark.parametrize("mode", ["continuous", "discrete"])
 def test_barrier_published_case_and_replay(mode, monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "barrier", "settings": {
         "years": .2, "rate": .1, "dividend": 0., "vol": .3, "paths": 65536,
         "barrier": {"level": 97, "direction": "down", "monitoring": mode, "dates": 50},
@@ -294,7 +294,7 @@ def test_barrier_rejects_invalid_date_count_and_keeps_initial_touch():
 
 @pytest.mark.parametrize("mode", ["continuous", "discrete"])
 def test_lookback_published_case_and_replay(mode, monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     terms = {"strike_type": "floating", "prior_extremum": 110, "monitoring": mode, "dates": 40}
     spec = {"module": "lookback", "settings": {
         "years": .5, "rate": .1, "dividend": 0., "vol": .3, "call": False,
@@ -349,7 +349,7 @@ def test_lookback_validates_extremum_for_payoff_type():
 
 
 def test_sabr_calibration_snapshot_and_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     terms = {"beta": .5, "initial_atm_scale": .28, "initial_nu": .6, "initial_rho": -.1}
     spec = {"module": "calibration", "settings": {"sabr_calibration": terms}}
     response = client.post("/api/run", json=spec)
@@ -392,7 +392,7 @@ def test_sabr_calibration_snapshot_and_replay(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("quote_set, snapshot_id", [("reference", "SYN-SSVI-01"), ("distorted", "SYN-SSVI-02")])
 def test_ssvi_surface_quote_diagnostics_and_replay(quote_set, snapshot_id, monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "surface", "settings": {"ssvi_quotes": quote_set}}
     response = client.post("/api/run", json=spec)
     assert response.status_code == 200, response.text
@@ -424,7 +424,7 @@ def test_ssvi_surface_quote_diagnostics_and_replay(quote_set, snapshot_id, monke
 
 
 def test_paired_hedging_experiment_replays(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     config = {"base_intervals": 3, "paths": 256}
     settings = {"hedge_comparison": config, "costs": 5, "confidence": .975,
                 "jump_intensity": .8, "mean_log_jump": -.22, "jump_vol": .28}
@@ -453,7 +453,7 @@ def test_paired_hedging_experiment_replays(monkeypatch, tmp_path):
 
 
 def test_greek_hedges_save_and_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     config = {"paths": 256, "stock_half_spread_bps": 3, "slippage_bps": 2}
     spec = {"module": "hedging", "settings": {"steps": 12, "greek_hedge": config}}
     response = client.post("/api/run", json=spec)
@@ -480,7 +480,7 @@ def test_greek_hedges_save_and_replay(monkeypatch, tmp_path):
 
 
 def test_risk_backtest_reuses_fixed_tape_and_replays(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     spec = {"module": "risk", "settings": {"risk_backtest": {"window": 60, "observations": 60}}}
     response = client.post("/api/run", json=spec)
     assert response.status_code == 200, response.text
@@ -505,7 +505,7 @@ def test_risk_backtest_reuses_fixed_tape_and_replays(monkeypatch, tmp_path):
 
 
 def test_multifactor_stress_matrix_and_replay(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     cases = [
         {"name": "Joint", "spot_pct": -10, "vol_points": 6, "rate_bps": -125},
         {"name": "Rates", "rate_bps": 50},
@@ -530,7 +530,7 @@ def test_multifactor_stress_matrix_and_replay(monkeypatch, tmp_path):
 
 
 def test_multiasset_risk_experiment_replays(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "experiments.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "experiments.db"))
     config = {"method": "ewma", "shrinkage": .2, "positions": [
         {"asset": 0, "strike": 100, "years": 1, "quantity": 10},
         {"asset": 2, "strike": 125, "years": .5, "call": False, "quantity": -3},

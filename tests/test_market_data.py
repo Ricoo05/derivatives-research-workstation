@@ -11,7 +11,7 @@ client = TestClient(app)
 
 @pytest.fixture
 def market_spec(monkeypatch, tmp_path):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "market.db"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "market.db"))
     market = client.get("/api/snapshot").json()
     chain, settings = market["chain"], market["settings"]
     stream = StringIO()

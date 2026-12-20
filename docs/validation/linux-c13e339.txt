@@ -89,8 +89,8 @@ Crank–Nicolson 320 21.386
 Heston surface 78 6.716
 Heston calibration 78 116.001
 Wall: 2.705 s, user: 2.720 s, system: 0.101 s
-Command: python -c import\ finos_core\,\ finos_core._native\,\ QuantLib\;\ print\(finos_core.ENGINE\,\ finos_core._native.__file__\,\ QuantLib.__version__\)\;\ assert\ finos_core.ENGINE\ ==\ \"C++20\"
-C++20 /workspace/work/venv/lib/python3.12/site-packages/finos_core/_native.cpython-312-x86_64-linux-gnu.so 1.44
+Command: python -c import\ deriv_workstation\,\ deriv_workstation._native\,\ QuantLib\;\ print\(deriv_workstation.ENGINE\,\ deriv_workstation._native.__file__\,\ QuantLib.__version__\)\;\ assert\ deriv_workstation.ENGINE\ ==\ \"C++20\"
+C++20 /workspace/work/venv/lib/python3.12/site-packages/deriv_workstation/_native.cpython-312-x86_64-linux-gnu.so 1.44
 Wall: 0.117 s, user: 0.092 s, system: 0.025 s
 =============================== warnings summary ===============================
 ../venv/lib/python3.12/site-packages/fastapi/testclient.py:1

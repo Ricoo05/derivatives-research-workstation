@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.heston import heston_calls
-from finos_core.processes import paths, terminal_paths
+from deriv_workstation import Contract, price
+from deriv_workstation.heston import heston_calls
+from deriv_workstation.processes import paths, terminal_paths
 
 
 MODERATE = (2., .04, .35, -.65, .05)

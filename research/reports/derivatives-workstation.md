@@ -1,4 +1,4 @@
-# FINOS Core
+# Derivatives Research Workstation
 
 ## A High-Performance Framework for Stochastic Derivatives Valuation, Numerical Calibration and Portfolio Risk Analytics
 
@@ -6,7 +6,7 @@
 
 ### 1. Abstract
 
-FINOS Core combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid.
+Derivatives Research Workstation combines analytical, simulation, finite-difference, and transform pricing with calibration, portfolio risk, and a reproducible browser workstation. Independent numerical references agreed within USD 2e-11 on a 12-price Heston fixture. The constrained SSVI demo removed one calendar crossing and three negative butterflies from a distorted synthetic quote grid.
 
 The December revision corrects Heston pricing at maturities of a few days and rejects FFT strike grids that cannot resolve interpolation. Implied volatility now refuses quotes that identify no volatility. Calibration gains selectable objectives and optimizers, multi-start, holdout error and parameter-uncertainty diagnostics. Monte Carlo Greeks, Parquet market snapshots and memory-aware benchmarks complete the core. Research extensions add rates on business-day calendars with OIS discounting and a separate projection curve, FX delta conventions with a vanna–volga smile, and reduced-form credit. Credit includes simulated exposure and wrong-way CVA. Native C++ kernels now also cover Heston and Asian Monte Carlo. On Linux CI at commit 4fa7ab7, 465 tests passed with the native engine and QuantLib required, at 93.54% Python core statement coverage. The workstation's background jobs, cancellation and five-viewport browser acceptance also passed.
 

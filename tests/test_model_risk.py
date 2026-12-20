@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
-from finos_core import Contract, price
-from finos_core.analytics import implied_vol
-from finos_core.heston import calibrate, heston_calls, surface
+from deriv_workstation import Contract, price
+from deriv_workstation.analytics import implied_vol
+from deriv_workstation.heston import calibrate, heston_calls, surface
 
 
 def cosine_puts(spot, strikes, years, rate, dividend, params, modes):

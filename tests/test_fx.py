@@ -7,11 +7,11 @@ import pytest
 try:
     import QuantLib as ql
 except ImportError:
-    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+    if os.environ.get("DERIVWS_REQUIRE_QUANTLIB") == "1":
         raise
     ql = None
 
-from finos_core.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
+from deriv_workstation.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
 
 S, T, RD, RF, VOL = 1.0850, .75, .042, .028, .095
 

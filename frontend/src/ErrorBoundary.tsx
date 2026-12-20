@@ -17,7 +17,7 @@ export class ErrorBoundary extends Component<Props,State>{
  }
 
  componentDidCatch(error:Error,info:ErrorInfo){
-  console.error('FINOS workstation render error',error,info.componentStack);
+  console.error('Workstation render error',error,info.componentStack);
  }
 
  render(){

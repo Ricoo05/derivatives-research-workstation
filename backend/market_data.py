@@ -133,8 +133,8 @@ def snapshot_to_parquet(snapshot):
     chain = snapshot["chain"]
     rows = [(t, k, p) for t, row in zip(chain["tenors"], chain["prices"]) for k, p in zip(chain["strikes"], row)]
     columns = list(zip(*rows))
-    metadata = {f"finos.{key}": json.dumps(snapshot[key]) for key in PARQUET_METADATA}
-    metadata["finos.settings"] = json.dumps(snapshot["settings"], sort_keys=True)
+    metadata = {f"derivws.{key}": json.dumps(snapshot[key]) for key in PARQUET_METADATA}
+    metadata["derivws.settings"] = json.dumps(snapshot["settings"], sort_keys=True)
     table = pa.table({name: pa.array(values, pa.float64()) for name, values in zip(FIELDS, columns)})
     table = table.replace_schema_metadata(metadata)
     sink = io.BytesIO()
@@ -154,10 +154,10 @@ def snapshot_from_parquet(data):
         raise ValueError("Expected Parquet columns: years,strike,call_price")
     raw = {key.decode(): value.decode() for key, value in (table.schema.metadata or {}).items()}
     try:
-        meta = {key: json.loads(raw[f"finos.{key}"]) for key in PARQUET_METADATA}
-        settings = json.loads(raw["finos.settings"])
+        meta = {key: json.loads(raw[f"derivws.{key}"]) for key in PARQUET_METADATA}
+        settings = json.loads(raw["derivws.settings"])
     except (KeyError, json.JSONDecodeError) as exc:
-        raise ValueError("Parquet file lacks FINOS snapshot metadata") from exc
+        raise ValueError("Parquet file lacks workstation snapshot metadata") from exc
     if meta["schema_version"] != 1:
         raise ValueError("Unsupported snapshot schema version")
     if table.num_rows > MAX_QUOTES:

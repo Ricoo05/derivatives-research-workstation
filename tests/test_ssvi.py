@@ -4,7 +4,7 @@ from math import sqrt
 import numpy as np
 import pytest
 
-from finos_core.ssvi import (
+from deriv_workstation.ssvi import (
     SSVISurface, StaticArbitrageChecks, calibrate_ssvi, check_static_arbitrage,
 )
 

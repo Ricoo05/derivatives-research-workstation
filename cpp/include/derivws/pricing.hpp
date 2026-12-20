@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-namespace finos {
+namespace derivws {
 struct Contract {
     double spot, strike, years, rate, dividend, vol;
     bool call;

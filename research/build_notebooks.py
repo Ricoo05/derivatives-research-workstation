@@ -19,7 +19,7 @@ NOTEBOOKS = [
      """from scipy.integrate import quad
 from scipy.stats import norm
 from math import exp, log
-from finos_core import ENGINE, Contract, price
+from deriv_workstation import ENGINE, Contract, price
 boundary = (log(105/100)-.03+.2**2/2)/.2
 integral = quad(lambda z: exp(-.04)*max(100*exp(.03-.2**2/2+.2*z)-105,0)*norm.pdf(z), boundary, 12)[0]
 value = price(Contract(100,105,1,.04,.01,.2,True))
@@ -39,7 +39,7 @@ print('Variance ratio (plain / antithetic)', (plain['mean_se']/anti['mean_se'])*
 assert anti['mean_se'] < plain['mean_se']"""),
     ("heston","Heston stochastic volatility","Inspect risk-neutral terminal moments and full-truncation variance.",
      """import numpy as np
-from finos_core.processes import paths
+from deriv_workstation.processes import paths
 from research.studies import PARAMS, SEED
 spots, variance = paths(100,1,.035,.012,.2,96,4096,SEED,"Heston",PARAMS)
 target = 100*np.exp(.035-.012)
@@ -70,7 +70,7 @@ print('At-the-money IV by tenor', list(zip(chain['tenors'],iv[:,iv.shape[1]//2])
 print('Sampled violations', chain['violations'])"""),
     ("risk-backtest","Portfolio risk backtest","Use only the preceding 250 synthetic daily returns at each forecast date. The hypothetical book is rolled to constant maturity.",
      """from research.studies import rolling_backtest
-from finos_core.risk import var_backtest
+from deriv_workstation.risk import var_backtest
 rows, exceptions, expected = rolling_backtest()
 assert len(rows)==750 and (rows[:,2]>=rows[:,1]).all()
 result = var_backtest(rows[:,0], rows[:,1], .975)
@@ -80,7 +80,7 @@ print('Consecutive transitions (rows: prior hit, columns: current hit)', result[
 for name in ('unconditional_coverage', 'independence', 'conditional_coverage'):
     print(name, result[name])"""),
     ("hedging","Dynamic delta hedging","Compare frictionless replication and 5 bps costs on identical simulated paths.",
-     """from finos_core.risk import hedge
+     """from deriv_workstation.risk import hedge
 settings = (100,100,1,.035,0,.2,.2,96,4096,42)
 free = hedge(*settings,0)
 paid = hedge(*settings,5)
@@ -88,8 +88,8 @@ assert paid['mean'] < free['mean'] and paid['trace'][-1][3]==0
 for case in (free,paid):
     print({k:case[k] for k in ('mean','rms','mean_cost','loss95')})"""),
     ("exotic-monitoring","Barrier and lookback monitoring","Measure the gap between continuous and scheduled monitoring for European path-dependent options.",
-     """from finos_core.barrier import barrier_mc, continuous_barrier_price
-from finos_core.lookback import lookback_mc, continuous_lookback_price
+     """from deriv_workstation.barrier import barrier_mc, continuous_barrier_price
+from deriv_workstation.lookback import lookback_mc, continuous_lookback_price
 barrier = (100, 100, .2, .1, 0, .3, 97)
 barrier_ref = continuous_barrier_price(*barrier, direction='down').knock_out
 barrier_mc_estimate = barrier_mc(*barrier, direction='down', paths=65536,
@@ -114,8 +114,8 @@ print('SABR quote RMSE in volatility bp', 10000*sabr['rmse'])
 print('SSVI quote RMSE in volatility bp', 10000*ssvi['rmse'])
 print('Observed violations', ssvi['observed_checks'])"""),
     ("model-hedging","Hedging under jumps and time-varying volatility","Separate a pricing-model comparison from hedging sensitivities with traded options.",
-     """from finos_core.hedging import HedgeExecution, HedgeOption, hedge_greeks_comparison, hedge_model_comparison
-from finos_core.merton import MertonJumps
+     """from deriv_workstation.hedging import HedgeExecution, HedgeOption, hedge_greeks_comparison, hedge_model_comparison
+from deriv_workstation.merton import MertonJumps
 jump = hedge_model_comparison(100, 100, 1, .035, .012, .2, MertonJumps(.8, -.22, .28),
                               frequencies=(12, 48, 192), count=8192, cost_bps=5)
 for run in jump['runs']:
@@ -156,8 +156,8 @@ for case in report['scenarios']:
     print('Spot, volatility and rate contribution', case['factor_contribution'])"""),
     ("heston-short-maturity","Heston short maturities","Check the adaptive composite Gauss–Legendre rule against the Black–Scholes limit and a Fourier-cosine reference at maturities from one day to one week.",
      """import numpy as np
-from finos_core import Contract, price
-from finos_core.heston import heston_calls
+from deriv_workstation import Contract, price
+from deriv_workstation.heston import heston_calls
 from tests.test_model_risk import cosine_puts
 params = [2., .04, .35, -.65, .05]
 strikes = np.array([96., 99., 100., 101., 104.])
@@ -176,8 +176,8 @@ bsm = np.array([price(Contract(100., k, .25, .03, .01, .2, True)) for k in far])
 assert np.all(np.abs(calls - bsm) <= 1e-8*np.maximum(100., far) + 1e-6)
 print('Far-strike errors against the Black-Scholes limit', np.abs(calls - bsm))"""),
     ("fft-interpolation","FFT strike-interpolation guard","Show that coarse Carr–Madan grids are rejected at short maturities and how many points each maturity needs.",
-     """from finos_core.fft import bsm_fft
-from finos_core import Contract, price
+     """from deriv_workstation.fft import bsm_fft
+from deriv_workstation import Contract, price
 strikes = [90., 100., 110.]
 needed = {}
 for years in (.02, .05, .1, .25, 1.):
@@ -195,8 +195,8 @@ assert needed[.02] >= needed[1.]
 unguarded = bsm_fft(100., strikes, .02, .03, .01, .2, n=2048, interpolation_tolerance=None)
 print('Unguarded 2048-point prices at T = 0.02 (convergence studies only)', unguarded)"""),
     ("implied-vol-identification","Implied volatility identification","Distinguish quotes that fix a volatility from quotes at intrinsic value or within rounding of it.",
-     """from finos_core import Contract, price
-from finos_core.analytics import UnidentifiableVolatility, implied_vol
+     """from deriv_workstation import Contract, price
+from deriv_workstation.analytics import UnidentifiableVolatility, implied_vol
 deep_put = price(Contract(100, 300, .1, 0, 0, .3, False))
 print('Deep in-the-money put quote', deep_put)
 try:
@@ -213,7 +213,7 @@ for method in ('brent', 'bisection', 'newton'):
     print(f'{method}: {tiny:.3e} USD call inverts to {vol:.12f}')"""),
     ("calibration-diagnostics","Calibration objectives and diagnostics","Compare objectives and optimizers on a noisy synthetic chain, then read standard errors, correlations, holdout error and identification flags.",
      """import numpy as np
-from finos_core.heston import HESTON_NAMES, calibrate, surface
+from deriv_workstation.heston import HESTON_NAMES, calibrate, surface
 strikes = 100*np.linspace(.82, 1.18, 9)
 tenors = np.array([.25, .5, 1., 2.])
 truth = (2., .04, .35, -.65, .05)
@@ -234,8 +234,8 @@ for name, value, error in zip(HESTON_NAMES, fit['parameters'], fit['standard_err
 print('Largest |correlation|', max(abs(c) for i, row in enumerate(fit['correlation']) for j, c in enumerate(row) if i != j))
 print('Weakly identified', fit['weakly_identified'], 'Active bounds', fit['active_bounds'], 'Feller', fit['feller'])"""),
     ("mc-greeks","Monte Carlo Greeks","Compare pathwise, likelihood-ratio and finite-difference estimators with closed form, including a digital payoff where the pathwise method fails.",
-     """from finos_core.analytics import greeks
-from finos_core.sensitivities import digital_greeks, mc_sensitivities
+     """from deriv_workstation.analytics import greeks
+from deriv_workstation.sensitivities import digital_greeks, mc_sensitivities
 args = (100, 105, .8, .03, .01, .22)
 exact = greeks(*args, True)
 for method in ('pathwise', 'likelihood_ratio', 'finite_difference'):
@@ -287,7 +287,7 @@ for fit in data.get('scaling', []):
     print(f"{fit['workload']:<46} time ~ n^{fit['time_exponent']:.2f}  memory ~ n^{fit.get('memory_exponent', float('nan')):.2f}")
 assert data['rows'] and all(row['median_ms'] > 0 for row in data['rows'])"""),
     ("rates-curves","Rates: curves, bonds, swaps and caps","Bootstrap a single curve, then price bonds, swaps and caps and measure key-rate risk.",
-     """from finos_core.rates import (Deposit, Swap, bond_price, bond_risk, bond_yield, bootstrap, cap_price,
+     """from deriv_workstation.rates import (Deposit, Swap, bond_price, bond_risk, bond_yield, bootstrap, cap_price,
                                key_rate_dv01, par_swap_rate, swap_value)
 quotes = [Deposit(.25, .031), Deposit(.5, .033), Swap(1, .035), Swap(2, .037, 2), Swap(3, .038, 2),
           Swap(5, .039), Swap(7, .0395), Swap(10, .04)]
@@ -307,7 +307,7 @@ floor = cap_price(curve, 5, .04, .25, floor=True)
 normal = cap_price(curve, 5, .04, .009, model='normal')
 print('5y 4% cap (Black 25%)', cap['value'], 'floor', floor['value'], 'cap (normal 90bp)', normal['value'])"""),
     ("fx-options","FX options and delta conventions","Price Garman–Kohlhagen options and convert between strikes and the four market delta conventions.",
-     """from finos_core.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
+     """from deriv_workstation.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
 spot, t, rd, rf, vol = 1.0850, .75, .042, .028, .095
 forward = fx_forward(spot, t, rd, rf)
 print('Forward', forward)
@@ -322,8 +322,8 @@ for pa in (False, True):
           'call premium', garman_kohlhagen(spot, k, t, rd, rf, vol, True))"""),
     ("credit-cva","Credit: CDS bootstrap and CVA","Bootstrap hazard rates from CDS spreads, then compute unilateral CVA for an FX forward from a simulated exposure profile.",
      """import numpy as np
-from finos_core.credit import bootstrap_hazards, cds_legs, cva
-from finos_core.rates import flat_curve
+from deriv_workstation.credit import bootstrap_hazards, cds_legs, cva
+from deriv_workstation.rates import flat_curve
 discount = flat_curve(.035)
 quotes = [(1, .006), (3, .009), (5, .012), (7, .0135), (10, .015)]
 credit = bootstrap_hazards(discount, quotes, recovery=.4)
@@ -345,8 +345,8 @@ print(f'CVA on 10m notional: {result["cva"]:,.2f}')
 assert result['cva'] > 0"""),
     ("conventions-multicurve","Calendars and multi-curve construction","Build an OIS discount curve and a 3M projection curve with business-day calendars, then measure the term basis and the effect of the discounting choice.",
      """from datetime import date
-from finos_core.conventions import Calendar, schedule, year_fraction
-from finos_core.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, basis, bootstrap_ois,
+from deriv_workstation.conventions import Calendar, schedule, year_fraction
+from deriv_workstation.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, basis, bootstrap_ois,
                                    bootstrap_projection, fra_dates, ois_par_rate, swap_par_rate)
 calendar = Calendar('us_settlement', 'target')
 dates = schedule(date(2026, 1, 15), date(2028, 6, 30), 6, calendar)
@@ -372,7 +372,7 @@ else:
     print('QuantLib', ql.__version__, 'is available; tests/test_multicurve.py compares both curves to 2e-12')"""),
     ("fx-smile","FX vanna-volga smile","Build a smile from ATM, 25-delta risk reversal and broker butterfly quotes, and compare with the first-order approximation.",
      """import numpy as np
-from finos_core.fx_smile import FXSmile
+from deriv_workstation.fx_smile import FXSmile
 smile = FXSmile(1.085, .75, .042, .028, .095, -.012, .0035, 'premium_adjusted_spot', 'market')
 print('Smile strangle implied by the broker strangle', smile.smile_butterfly)
 for row in smile.strikes_and_vols():
@@ -383,10 +383,10 @@ for k in np.linspace(lo*.95, hi*1.05, 9):
     print(f'K {k:.4f}  vanna-volga {smile.vol(k):.5f}  first order {smile.first_order_vol(k):.5f}')"""),
     ("exposure-wrong-way","Exposure profiles and wrong-way CVA","Simulate Hull-White swap and FX forward exposure, check them against closed forms and measure wrong-way risk.",
      """import numpy as np
-from finos_core.credit import HazardCurve
-from finos_core.exposure import (HullWhite, cva_wrong_way, fx_forward_discounted_ee, fx_forward_values,
+from deriv_workstation.credit import HazardCurve
+from deriv_workstation.exposure import (HullWhite, cva_wrong_way, fx_forward_discounted_ee, fx_forward_values,
                                  jamshidian_payer_swaption, payer_swap_values, profile)
-from finos_core.rates import Deposit, Swap, bootstrap
+from deriv_workstation.rates import Deposit, Swap, bootstrap
 curve = bootstrap([Deposit(.5, .033), Swap(1, .035), Swap(2, .037), Swap(5, .039), Swap(10, .04)])
 model = HullWhite(curve, .05, .01)
 times = np.round(np.arange(0, 5.0001, .25), 10)
@@ -408,12 +408,12 @@ for rho in (-.5, 0., .5):
     result = cva_wrong_way(times, values, fx_discount, fx_driver, credit, .4, rho)
     print(f"rho {rho:+.1f}: CVA {result['cva']:,.0f} ± {result['standard_error']:,.0f} (independent {result['independent_cva']:,.0f})")"""),
     ("native-kernels","Native Heston and Asian kernels","Compare the C++ QE-M and control-variate Asian kernels with the Python references when the native engine is loaded.",
-     """from finos_core.native_kernels import AVAILABLE
-from finos_core.heston import heston_calls
+     """from deriv_workstation.native_kernels import AVAILABLE
+from deriv_workstation.heston import heston_calls
 if not AVAILABLE:
-    print('Native kernels need FINOS_ENGINE=native with the compiled extension; skipped on this host.')
+    print('Native kernels need DERIVWS_ENGINE=native with the compiled extension; skipped on this host.')
 else:
-    from finos_core.native_kernels import asian_monte_carlo, geometric_asian, heston_monte_carlo
+    from deriv_workstation.native_kernels import asian_monte_carlo, geometric_asian, heston_monte_carlo
     params = (2., .04, .35, -.65, .05)
     value, error = heston_monte_carlo(100., 100., 1., .03, .01, True, params, steps=64, paths=400_000, seed=5, workers=4)
     reference = heston_calls(100., [100.], 1., .03, .01, params)[0]
@@ -439,8 +439,8 @@ for years, stats in study['zero_vs_gsw'].items():
     ("native-performance","Native and portable performance","Time identical estimator definitions on the available engines. Random streams differ across implementations.",
      """from statistics import median
 from time import perf_counter
-from finos_core import ENGINE, Contract, monte_carlo
-from finos_core import reference
+from deriv_workstation import ENGINE, Contract, monte_carlo
+from deriv_workstation import reference
 def timed(fn, contract, workers):
     fn(contract,100000,42,True,workers)
     samples = []
@@ -455,7 +455,7 @@ if ENGINE == 'C++20':
     for workers in (1,4):
         print(f'C++20 with {workers} workers, median ms',timed(monte_carlo,Contract(*args),workers))
 else:
-    print('Native comparison pending. Re-run with FINOS_ENGINE=native on a compatible host.')"""),
+    print('Native comparison pending. Re-run with DERIVWS_ENGINE=native on a compatible host.')"""),
 ]
 
 def main():
@@ -474,17 +474,17 @@ def main():
                 metadata={"kernelspec":{"name":"python3","language":"python","display_name":"Python 3"}})
             nb.write(book,dest/f"{slug}.ipynb")
         return
-    with tempfile.TemporaryDirectory(prefix="finos-notebooks-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="derivws-notebooks-") as tmp:
         from jupyter_client.kernelspec import KernelSpecManager
         from jupyter_client import AsyncKernelManager
-        spec=Path(tmp)/"finos"
+        spec=Path(tmp)/"derivws"
         spec.mkdir()
         (spec/"kernel.json").write_text(json.dumps(dict(argv=[sys.executable,"-m","ipykernel_launcher","-f","{connection_file}"],
-                                                      display_name="FINOS research",language="python")),encoding="utf8")
+                                                      display_name="Workstation research",language="python")),encoding="utf8")
         manager=KernelSpecManager(kernel_dirs=[tmp])
         for path in sorted(dest.glob("*.ipynb")):
             book=nb.read(path,as_version=4)
-            kernel=AsyncKernelManager(kernel_name="finos",kernel_spec_manager=manager)
+            kernel=AsyncKernelManager(kernel_name="derivws",kernel_spec_manager=manager)
             NotebookClient(book,km=kernel,timeout=90,
                            resources={"metadata":{"path":str(dest)}}).execute(cleanup_kc=True)
             print(f"PASS {path.name}")

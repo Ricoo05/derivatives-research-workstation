@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.lsm import _train, longstaff_schwartz
+from deriv_workstation import Contract, price
+from deriv_workstation.lsm import _train, longstaff_schwartz
 from test_american_pde import CASES, tree_price
 
 

@@ -602,7 +602,7 @@ def accept(page, url, screenshots):
     assert heston_surface.value.ok
     expect(page.get_by_role("heading", name="Implied volatility surface", exact=True)).to_be_visible()
 
-    page.evaluate("localStorage.setItem('finos.grid.v1.portfolio-exposures', 'null')")
+    page.evaluate("localStorage.setItem('derivws.grid.v1.portfolio-exposures', 'null')")
     navigation("Portfolio risk", "risk", "Portfolio exposures")
     page.get_by_role("button", name="Add position").click()
     status_risk, result_payload = run_calc(lambda: page.get_by_role("button", name="Run calculation").click(), "risk")
@@ -1098,14 +1098,14 @@ def serve(port):
 
 def main():
     root = Path.cwd()
-    screenshots = Path(os.environ.get("FINOS_SCREENSHOTS", root / "docs" / "screenshots"))
+    screenshots = Path(os.environ.get("DERIVWS_SCREENSHOTS", root / "docs" / "screenshots"))
     screenshots.mkdir(exist_ok=True, parents=True)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    with tempfile.TemporaryDirectory(prefix="finos-browser-") as temp:
-        env = dict(os.environ, FINOS_DB=str(Path(temp) / "research.db"))
+    with tempfile.TemporaryDirectory(prefix="derivws-browser-") as temp:
+        env = dict(os.environ, DERIVWS_DB=str(Path(temp) / "research.db"))
         child = subprocess.Popen([sys.executable, "-m", "scripts.browser_acceptance", "--serve", str(port)],
                                  env=env, stdin=subprocess.PIPE)
         try:
@@ -1120,7 +1120,7 @@ def main():
             else:
                 raise RuntimeError("Backend did not become ready")
             with sync_playwright() as playwright:
-                channel = os.environ.get("FINOS_BROWSER_CHANNEL")
+                channel = os.environ.get("DERIVWS_BROWSER_CHANNEL")
                 browser = playwright.chromium.launch(channel=channel, args=["--enable-unsafe-swiftshader"])
                 page = browser.new_page(viewport={"width":1440,"height":900})
                 accept(page, url, screenshots)

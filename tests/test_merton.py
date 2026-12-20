@@ -2,10 +2,10 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.fft import merton_fft
-from finos_core.merton import MertonJumps, merton_series
-from finos_core.processes import paths, terminal_paths
+from deriv_workstation import Contract, price
+from deriv_workstation.fft import merton_fft
+from deriv_workstation.merton import MertonJumps, merton_series
+from deriv_workstation.processes import paths, terminal_paths
 
 
 STRIKES = np.array([65., 90., 100., 125., 165.])

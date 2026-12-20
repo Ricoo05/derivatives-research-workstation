@@ -1,1 +1,1 @@
-"""FINOS research API."""
+"""Derivatives Research Workstation API."""

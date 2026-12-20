@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 from scipy.stats import norm
-from finos_core import price,Contract
-from finos_core.heston import heston_calls
-from finos_core.risk import tail,risk,hedge,var_backtest
+from deriv_workstation import price,Contract
+from deriv_workstation.heston import heston_calls
+from deriv_workstation.risk import tail,risk,hedge,var_backtest
 from backend.schemas import Settings
 
 @pytest.mark.parametrize("call",[True,False])
@@ -61,7 +61,7 @@ def test_hedge_account():
 def test_experiment(tmp_path,monkeypatch):
     from backend.app import run,save,restore
     from backend.schemas import Run
-    monkeypatch.setenv("FINOS_DB",str(tmp_path/"exp.db"))
+    monkeypatch.setenv("DERIVWS_DB",str(tmp_path/"exp.db"))
     spec=Run(module="pricing",settings=Settings())
     record=restore(save(spec)["id"])
     assert record["result"]==run(Run(**record["spec"]))["result"]

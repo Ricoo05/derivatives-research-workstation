@@ -1,6 +1,6 @@
-# FINOS Core interview guide
+# Derivatives Research Workstation interview guide
 
-FINOS Core is a quantitative research workstation for European derivatives pricing, stochastic volatility calibration and portfolio risk. It connects a C++20 and Python numerical engine to a React interface and records reproducible experiment inputs and outputs.
+Derivatives Research Workstation is a quantitative research workstation for European derivatives pricing, stochastic volatility calibration and portfolio risk. It connects a C++20 and Python numerical engine to a React interface and records reproducible experiment inputs and outputs.
 
 ## Résumé bullets
 
@@ -18,4 +18,4 @@ FINOS Core is a quantitative research workstation for European derivatives prici
 
 The walkthrough demonstrates stochastic modelling, numerical integration, finite differences, variance reduction, calibration, model validation, risk measurement, deterministic experimentation and C++/Python integration.
 
-[Research report](../research/reports/finos-core.pdf) · [Local validation](validation.md)
+[Research report](../research/reports/derivatives-workstation.pdf) · [Local validation](validation.md)

@@ -22,21 +22,21 @@ COPY cpp/ cpp/
 COPY python/ python/
 RUN python -m pip install --no-cache-dir build==1.6.1 \
     && python -m build \
-    && python -m venv /opt/finos \
-    && /opt/finos/bin/python -m pip install --no-cache-dir -c constraints-workstation.txt dist/*.whl
+    && python -m venv /opt/derivws \
+    && /opt/derivws/bin/python -m pip install --no-cache-dir -c constraints-workstation.txt dist/*.whl
 
 FROM python:3.13-slim-trixie
-ENV PATH=/opt/finos/bin:$PATH \
+ENV PATH=/opt/derivws/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    FINOS_ENGINE=native \
-    FINOS_DB=/var/lib/finos/experiments.db
+    DERIVWS_ENGINE=native \
+    DERIVWS_DB=/var/lib/derivws/experiments.db
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o 10001 -g 10001 /var/lib/finos
-COPY --from=python-build /opt/finos /opt/finos
+    && install -d -o 10001 -g 10001 /var/lib/derivws
+COPY --from=python-build /opt/derivws /opt/derivws
 COPY --from=frontend /build/dist frontend/dist
 COPY backend/ backend/
 COPY benchmarks/results.json benchmarks/results.json

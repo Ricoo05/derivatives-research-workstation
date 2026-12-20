@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from finos_core import Contract, price
-from finos_core.fft import bsm_fft, heston_fft
-from finos_core.heston import _forward_cf, heston_calls
+from deriv_workstation import Contract, price
+from deriv_workstation.fft import bsm_fft, heston_fft
+from deriv_workstation.heston import _forward_cf, heston_calls
 from test_model_risk import cosine_puts
 
 

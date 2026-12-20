@@ -1,8 +1,8 @@
-#include "finos/pricing.hpp"
+#include "derivws/pricing.hpp"
 #include <pybind11/pybind11.h>
 namespace py=pybind11;
 PYBIND11_MODULE(_native,m) {
-    using namespace finos;
+    using namespace derivws;
     py::class_<Contract>(m,"Contract").def(py::init<double,double,double,double,double,double,bool>());
     m.def("price",&price);
     m.def("digital",&digital);

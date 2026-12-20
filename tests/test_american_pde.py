@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.pde import american_pde, _obstacle_step
+from deriv_workstation import Contract, price
+from deriv_workstation.pde import american_pde, _obstacle_step
 
 
 def tree_price(s, k, t, r, q, v, call, levels, exercise_steps=None):

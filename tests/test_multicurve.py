@@ -8,12 +8,12 @@ import pytest
 try:
     import QuantLib as ql
 except ImportError:
-    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+    if os.environ.get("DERIVWS_REQUIRE_QUANTLIB") == "1":
         raise
     ql = None
 
-from finos_core.conventions import Calendar
-from finos_core.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, basis, bootstrap_ois,
+from deriv_workstation.conventions import Calendar
+from deriv_workstation.multicurve import (Conventions, DepositQuote, FRAQuote, OISQuote, SwapQuote, basis, bootstrap_ois,
                                    bootstrap_projection, fra_dates, ois_par_rate, swap_par_rate, swap_value)
 
 OIS = [OISQuote(1, .0430), OISQuote(3, .0428), OISQuote(6, .0420), OISQuote(12, .0405), OISQuote(18, .0395),

@@ -1,4 +1,4 @@
-#include "finos/pricing.hpp"
+#include "derivws/pricing.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
-namespace finos {
+namespace derivws {
 namespace {
 struct Moments {
     std::uint64_t n=0;

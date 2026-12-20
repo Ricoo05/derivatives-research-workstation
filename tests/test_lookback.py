@@ -7,7 +7,7 @@ import pytest
 from scipy.integrate import quad
 from scipy.special import ndtr
 
-from finos_core.lookback import _bridge_maximum, continuous_lookback_price, lookback_mc
+from deriv_workstation.lookback import _bridge_maximum, continuous_lookback_price, lookback_mc
 
 
 @pytest.mark.parametrize("s,t,r,q,v,call,strike,history,target,tolerance", [

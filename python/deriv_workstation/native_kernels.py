@@ -1,6 +1,6 @@
 """Native C++ kernels beyond European pricing: Heston QE-M and discretely monitored Asian options.
 
-They are available only when the compiled extension loads (FINOS_ENGINE native or
+They are available only when the compiled extension loads (DERIVWS_ENGINE native or
 auto-detected). Each Monte Carlo result is (estimate, standard error) and is
 identical for any worker count, because blocks are seeded independently.
 """
@@ -16,7 +16,7 @@ AVAILABLE = ENGINE == "C++20" and _native is not None and hasattr(_native, "hest
 
 def _require():
     if not AVAILABLE:
-        raise RuntimeError("Native kernels need the compiled C++ extension (FINOS_ENGINE=native)")
+        raise RuntimeError("Native kernels need the compiled C++ extension (DERIVWS_ENGINE=native)")
 
 
 def heston_monte_carlo(s, k, t, r, q, call, params, *, steps=64, paths=200_000, seed=0, workers=1):

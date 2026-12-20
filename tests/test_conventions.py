@@ -8,11 +8,11 @@ import pytest
 try:
     import QuantLib as ql
 except ImportError:
-    if os.environ.get("FINOS_REQUIRE_QUANTLIB") == "1":
+    if os.environ.get("DERIVWS_REQUIRE_QUANTLIB") == "1":
         raise
     ql = None
 
-from finos_core.conventions import Calendar, add_months, easter_sunday, schedule, year_fraction
+from deriv_workstation.conventions import Calendar, add_months, easter_sunday, schedule, year_fraction
 
 needs_ql = pytest.mark.skipif(ql is None, reason="QuantLib not installed")
 

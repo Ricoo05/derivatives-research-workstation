@@ -2,8 +2,8 @@ from itertools import permutations
 
 import pytest
 
-from finos_core import Contract, price
-from finos_core.stress import MarketStress, scenario_matrix
+from deriv_workstation import Contract, price
+from deriv_workstation.stress import MarketStress, scenario_matrix
 
 
 POSITIONS = [dict(strike=95., years=.6, call=True, quantity=2),

@@ -97,8 +97,8 @@ const jumpFields=[
  {key:'mean_log_jump',label:'Mean log jump',value:-.12,min:-1.5,max:1.5},
  {key:'jump_vol',label:'Jump volatility',value:.25,min:0,max:1},
 ] as const;
-function readLayout(){try{return JSON.parse(localStorage.getItem('finos.layout.v1')||'{}')}catch{return {}}}
-function exportJSON(bundle:Result){const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='finos-'+bundle.spec.module+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function readLayout(){try{return JSON.parse(localStorage.getItem('derivws.layout.v1')||'{}')}catch{return {}}}
+function exportJSON(bundle:Result){const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='derivws-'+bundle.spec.module+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function App(){
  const [page,setPage]=useState<Page>(()=>pageKeys.includes(readLayout().page)?readLayout().page:'workbench');
  const [inspector,setInspector]=useState(()=>readLayout().inspector!==false);
@@ -281,7 +281,7 @@ function App(){
  },[page,ready]);
  function saveLayout(nextPage=page,nextInspector=inspector,nextWide=wide,nextReduced=reducedMotion){
   try{
-   localStorage.setItem('finos.layout.v1',JSON.stringify({page:nextPage,inspector:nextInspector,width:nextWide,reducedMotion:nextReduced}));
+   localStorage.setItem('derivws.layout.v1',JSON.stringify({page:nextPage,inspector:nextInspector,width:nextWide,reducedMotion:nextReduced}));
    setNotice('Workspace layout saved');
   }catch{
    setError('Unable to persist workspace layout');
@@ -292,7 +292,7 @@ function App(){
   setInspector(true);
   setWide(250);
   setReducedMotion(false);
-  try{localStorage.removeItem('finos.layout.v1')}catch{}
+  try{localStorage.removeItem('derivws.layout.v1')}catch{}
   setNotice('Workspace layout reset');
   closePalette();
  }
@@ -406,7 +406,7 @@ function App(){
   :page==='fx'?{label:'FX options & deltas',endpoint:fxCatalog?.endpoint??'/api/fx/options'}
   :page==='credit'?{label:'Credit & CVA',endpoint:creditCatalog?.endpoint??'/api/credit/cds'}:null;
  const groups=visiblePages.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
- return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
+ return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> DERIVATIVES <b>WORKSTATION</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{visiblePages.map(p=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[pageKeys.indexOf(p)]}</button>)}</nav>
  <main id="main-workspace" tabIndex={-1}><div className="title"><h1>{titles[page]}</h1>{inspectorPage&&<button aria-expanded={inspector} onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
  <div className="metadata"><span className="dot"/> {extMeta?extMeta.label:provenanceLabel} <span>·</span> {extMeta?extMeta.endpoint:displaySnapshotId}{!extMeta&&(snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>)}</div>
@@ -760,7 +760,7 @@ function App(){
    </tr>)}</tbody></table></div>
  </Panel>}
  {page==='methods'&&<Panel title="Methods and conventions"><div className="methods"><h3>Option valuation</h3><p>The pricing lab supports European and American exercise with flat continuously compounded rates and continuous dividend yield. Analytical, Monte Carlo and finite-difference prices compare methods for the European contract. American exercise uses backward Euler with policy iteration on a log-spot grid. The Longstaff–Schwartz comparison uses scheduled exercise and a separate simulation to value the fitted policy. Vega and rho measure a unit change, theta measures calendar time in years.</p><h3>Stochastic volatility</h3><p>Heston path simulation offers full-truncation Euler and the martingale-corrected quadratic-exponential scheme. The scheme applies to simulated paths and terminal distributions. Merton uses exact grid transitions with lognormal jumps and flat diffusion volatility. The surface uses characteristic-function inversion with Gauss–Legendre quadrature, checked at two integration resolutions. Finite-grid arbitrage diagnostics apply only to the sampled maturities and strikes.</p><h3>Risk and hedging</h3><p>Portfolio losses use full revaluation after physical Gaussian log-return shocks. Expected shortfall integrates the empirical quantile including fractional tail mass. Hedging simulates a short European option with a financed stock hedge, proportional costs and terminal liquidation.</p><a href="/docs" target="_blank">Open interactive API reference ↗</a></div></Panel>}
- </main></div><footer><span><i className={health.ok?(busy?'dot running':'dot'):'dot offline'}/> {health.ok?(busy?'Computing':bundle?bundle.engine:health.engine):'Disconnected'}</span><span>{activeJob?`Active: ${names[activeJob.module]} (${activeJob.status})`:busy?`Active: ${modulePage?names[page as Module]:titles[page]} (running)`:'Tasks: Idle'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'FINOS Core '+(bundle?.version??health.version)}</span></footer>
+ </main></div><footer><span><i className={health.ok?(busy?'dot running':'dot'):'dot offline'}/> {health.ok?(busy?'Computing':bundle?bundle.engine:health.engine):'Disconnected'}</span><span>{activeJob?`Active: ${names[activeJob.module]} (${activeJob.status})`:busy?`Active: ${modulePage?names[page as Module]:titles[page]} (running)`:'Tasks: Idle'}</span><span>{current?(page==='pricing'&&current.spec.settings.exercise_style==='american'&&!current.spec.settings.american_mc?'':'Seed '+current.spec.settings.seed+'　·　')+num(current.seconds*1000,1)+' ms':''}</span><span>{page==='workbench'?'SYNTHETIC DATA':'Derivatives Research Workstation '+(bundle?.version??health.version)}</span></footer>
  {palette&&<dialog open aria-label="Command palette"><input autoFocus placeholder="Find a workspace…" value={query} onChange={e=>{setQuery(e.target.value);setPaletteIdx(0)}} onKeyDown={e=>{
    if(e.key==='ArrowDown'){e.preventDefault();setPaletteIdx(i=>Math.min(groups.length-1,i+1))}
    else if(e.key==='ArrowUp'){e.preventDefault();setPaletteIdx(i=>Math.max(0,i-1))}

@@ -4,7 +4,7 @@ from math import sqrt
 import numpy as np
 import pytest
 
-from finos_core.sabr import SABRParameters, calibrate_sabr, sabr_implied_volatility
+from deriv_workstation.sabr import SABRParameters, calibrate_sabr, sabr_implied_volatility
 
 
 # QuantLib 1.38 testSabrInterpolation, sampled across its public lognormal fixture.

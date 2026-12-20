@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from finos_core.calibration import diagnostics, fit, starting_points
-from finos_core.heston import HESTON_NAMES, calibrate, surface
+from deriv_workstation.calibration import diagnostics, fit, starting_points
+from deriv_workstation.heston import HESTON_NAMES, calibrate, surface
 
 S, R, Q = 100., .03, .01
 STRIKES = S*np.linspace(.82, 1.18, 9)
@@ -107,7 +107,7 @@ def test_starting_points_are_reproducible_and_inside_the_box():
 
 
 def test_api_exposes_heston_calibration_options(tmp_path, monkeypatch):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "db.sqlite"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "db.sqlite"))
     from fastapi.testclient import TestClient
     from backend.app import app
     with TestClient(app) as client:

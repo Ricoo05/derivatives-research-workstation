@@ -5,9 +5,9 @@ Three checks, from exact to empirical:
 1. The Svensson zero-yield formula applied to the Federal Reserve's published
    parameters reproduces its published zero yields to their 4-decimal rounding.
 2. Converting those zero curves to semiannual par yields with the same par
-   formula as finos_core.rates reproduces the Federal Reserve's published par
+   formula as deriv_workstation.rates reproduces the Federal Reserve's published par
    yields to rounding.
-3. Bootstrapping each Treasury par curve with finos_core.rates reprices every
+3. Bootstrapping each Treasury par curve with deriv_workstation.rates reprices every
    quote. Its zero rates are then compared with the Federal Reserve's fitted
    zeros. The two sources use different securities and fitting methods, so the
    differences are reported, not asserted to vanish.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from finos_core.rates import Deposit, Swap, bootstrap, par_swap_rate
+from deriv_workstation.rates import Deposit, Swap, bootstrap, par_swap_rate
 
 DATA = Path(__file__).resolve().parent / "data"
 TENORS = {"1 Mo": 1/12, "1.5 Month": 1.5/12, "2 Mo": 2/12, "3 Mo": .25, "4 Mo": 4/12, "6 Mo": .5, "1 Yr": 1.,

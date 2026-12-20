@@ -10,11 +10,11 @@ from time import perf_counter
 import tracemalloc
 
 import numpy as np
-from finos_core import ENGINE, Contract, monte_carlo, price, reference
-from finos_core.heston import calibrate, surface
-from finos_core.pde import european_pde
-from finos_core.risk import book
-from finos_core.sensitivities import mc_sensitivities
+from deriv_workstation import ENGINE, Contract, monte_carlo, price, reference
+from deriv_workstation.heston import calibrate, surface
+from deriv_workstation.pde import european_pde
+from deriv_workstation.risk import book
+from deriv_workstation.sensitivities import mc_sensitivities
 from backend.workflows import snapshot
 
 

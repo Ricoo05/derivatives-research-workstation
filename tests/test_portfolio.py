@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from finos_core.portfolio import EquityRiskAsset, es_components, estimate_covariance, multiasset_portfolio_risk
-from finos_core.risk import tail
+from deriv_workstation.portfolio import EquityRiskAsset, es_components, estimate_covariance, multiasset_portfolio_risk
+from deriv_workstation.risk import tail
 
 
 ASSETS = (EquityRiskAsset("A", 100., .01, .21), EquityRiskAsset("B", 90., .02, .32))

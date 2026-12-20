@@ -6,9 +6,9 @@ import pytest
 from scipy.integrate import quad
 from scipy.special import ndtr
 
-from finos_core import Contract, price
-from finos_core.basket import arithmetic_basket_mc, geometric_basket_price
-from finos_core.multiasset import CorrelatedGBM, correlation_factor
+from deriv_workstation import Contract, price
+from deriv_workstation.basket import arithmetic_basket_mc, geometric_basket_price
+from deriv_workstation.multiasset import CorrelatedGBM, correlation_factor
 
 
 SPOTS = [95., 110.]

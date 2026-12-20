@@ -3,10 +3,10 @@ import numpy as np
 import pytest
 from scipy import integrate
 
-from finos_core.credit import HazardCurve
-from finos_core.exposure import (HullWhite, cva_wrong_way, fx_forward_discounted_ee, fx_forward_values,
+from deriv_workstation.credit import HazardCurve
+from deriv_workstation.exposure import (HullWhite, cva_wrong_way, fx_forward_discounted_ee, fx_forward_values,
                                  jamshidian_payer_swaption, payer_swap_values, profile)
-from finos_core.rates import Deposit, Swap, bootstrap
+from deriv_workstation.rates import Deposit, Swap, bootstrap
 
 CURVE = bootstrap([Deposit(.5, .033), Swap(1, .035), Swap(2, .037), Swap(5, .039), Swap(10, .04)])
 MODEL = HullWhite(CURVE, .05, .01)

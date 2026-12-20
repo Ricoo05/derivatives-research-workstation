@@ -29,7 +29,7 @@ from . import Contract, price
 
 @dataclass(frozen=True)
 class HullWhite:
-    curve: object          # finos_core.rates.Curve (time-based)
+    curve: object          # deriv_workstation.rates.Curve (time-based)
     a: float
     sigma: float
 

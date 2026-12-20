@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 from scipy.stats import norm
 
-from finos_core import Contract, price
-from finos_core.backtesting import portfolio_backtest
-from finos_core.risk import tail, var_backtest
+from deriv_workstation import Contract, price
+from deriv_workstation.backtesting import portfolio_backtest
+from deriv_workstation.risk import tail, var_backtest
 
 
 BOOK = [

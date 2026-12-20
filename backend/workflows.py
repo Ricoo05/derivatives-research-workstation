@@ -3,27 +3,27 @@ from functools import lru_cache
 
 import numpy as np
 from scipy.special import ndtr
-from finos_core import Contract,price,monte_carlo
-from finos_core.analytics import greeks
-from finos_core.backtesting import portfolio_backtest
-from finos_core.basket import arithmetic_basket_mc
-from finos_core.barrier import barrier_mc,continuous_barrier_price
-from finos_core.multiasset import CorrelatedGBM
-from finos_core.fft import bsm_fft,heston_fft,merton_fft
-from finos_core.merton import merton_series
-from finos_core.heston import surface,calibrate,heston_calls
-from finos_core.hedging import HedgeExecution,HedgeOption,hedge_greeks_comparison,hedge_model_comparison
-from finos_core.lsm import longstaff_schwartz
-from finos_core.lookback import continuous_lookback_price,lookback_mc
-from finos_core.portfolio import EquityRiskAsset,multiasset_portfolio_risk
-from finos_core.processes import paths
-from finos_core.pde import american_pde,european_pde
-from finos_core.risk import risk,hedge
-from finos_core.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
-from finos_core.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
-from finos_core.stress import MarketStress,scenario_matrix
-from finos_core.sensitivities import digital_greeks, mc_sensitivities
-from finos_core.ssvi import SSVISurface,calibrate_ssvi,check_static_arbitrage
+from deriv_workstation import Contract,price,monte_carlo
+from deriv_workstation.analytics import greeks
+from deriv_workstation.backtesting import portfolio_backtest
+from deriv_workstation.basket import arithmetic_basket_mc
+from deriv_workstation.barrier import barrier_mc,continuous_barrier_price
+from deriv_workstation.multiasset import CorrelatedGBM
+from deriv_workstation.fft import bsm_fft,heston_fft,merton_fft
+from deriv_workstation.merton import merton_series
+from deriv_workstation.heston import surface,calibrate,heston_calls
+from deriv_workstation.hedging import HedgeExecution,HedgeOption,hedge_greeks_comparison,hedge_model_comparison
+from deriv_workstation.lsm import longstaff_schwartz
+from deriv_workstation.lookback import continuous_lookback_price,lookback_mc
+from deriv_workstation.portfolio import EquityRiskAsset,multiasset_portfolio_risk
+from deriv_workstation.processes import paths
+from deriv_workstation.pde import american_pde,european_pde
+from deriv_workstation.risk import risk,hedge
+from deriv_workstation.rqmc import SobolSettings,asian_rqmc,basket_rqmc,european_rqmc
+from deriv_workstation.sabr import SABRParameters,calibrate_sabr,sabr_implied_volatility
+from deriv_workstation.stress import MarketStress,scenario_matrix
+from deriv_workstation.sensitivities import digital_greeks, mc_sensitivities
+from deriv_workstation.ssvi import SSVISurface,calibrate_ssvi,check_static_arbitrage
 from .schemas import Settings,HestonParameters
 
 def grid(s):

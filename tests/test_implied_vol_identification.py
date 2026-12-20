@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from finos_core import Contract, price
-from finos_core.analytics import IDENTIFICATION_TOLERANCE, UnidentifiableVolatility, implied_vol
+from deriv_workstation import Contract, price
+from deriv_workstation.analytics import IDENTIFICATION_TOLERANCE, UnidentifiableVolatility, implied_vol
 
 METHODS = ["brent", "bisection", "newton"]
 

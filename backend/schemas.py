@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from finos_core.merton import MertonJumps
+from deriv_workstation.merton import MertonJumps
 
 class StrictModel(BaseModel):
     model_config=ConfigDict(extra="forbid",allow_inf_nan=False)

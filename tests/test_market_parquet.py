@@ -35,7 +35,7 @@ def test_parquet_round_trip_preserves_snapshot_and_id(market_spec):  # noqa: F81
     table = pq.read_table(io.BytesIO(response.content))
     assert table.column_names == ["years", "strike", "call_price"]
     assert table.num_rows == len(stored["chain"]["tenors"])*len(stored["chain"]["strikes"])
-    assert table.schema.metadata[b"finos.provenance"] == b'"Imported user data"'
+    assert table.schema.metadata[b"derivws.provenance"] == b'"Imported user data"'
 
 
 @needs_pyarrow

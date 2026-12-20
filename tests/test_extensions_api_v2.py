@@ -10,7 +10,7 @@ OIS = [dict(months=m, rate=r) for m, r in [(1, .043), (3, .0428), (6, .042), (12
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("FINOS_DB", str(tmp_path / "db.sqlite"))
+    monkeypatch.setenv("DERIVWS_DB", str(tmp_path / "db.sqlite"))
     with TestClient(app) as c:
         yield c
 

@@ -1,8 +1,8 @@
 """Shared calculations for the notebooks and research report."""
 import numpy as np
-from finos_core import Contract, price, monte_carlo
-from finos_core.pde import european_pde
-from finos_core.risk import mark, tail
+from deriv_workstation import Contract, price, monte_carlo
+from deriv_workstation.pde import european_pde
+from deriv_workstation.risk import mark, tail
 
 SEED = 42
 PARAMS = (2., .04, .35, -.65, .05)
@@ -87,10 +87,10 @@ def extension_figures(output):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from pathlib import Path
-    from finos_core.credit import bootstrap_hazards
-    from finos_core.fx import CONVENTIONS, delta
-    from finos_core.rates import Deposit, Swap, bootstrap, flat_curve
-    from finos_core.sensitivities import mc_sensitivities
+    from deriv_workstation.credit import bootstrap_hazards
+    from deriv_workstation.fx import CONVENTIONS, delta
+    from deriv_workstation.rates import Deposit, Swap, bootstrap, flat_curve
+    from deriv_workstation.sensitivities import mc_sensitivities
     dest = Path(output)
     dest.mkdir(parents=True, exist_ok=True)
     counts = [10_000, 40_000, 160_000, 640_000]
