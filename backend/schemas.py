@@ -73,6 +73,17 @@ class SABRCalibrationSettings(StrictModel):
     initial_nu: float = Field(.35, ge=0, le=5)
     initial_rho: float = Field(-.25, ge=-.999, le=.999)
 
+class HestonCalibrationSettings(StrictModel):
+    objective: Literal["price", "vega", "implied_vol"] = Field(
+        "price", description="Price residuals, vega-weighted price residuals or implied-volatility residuals.")
+    method: Literal["trf", "lm", "lbfgsb", "nelder_mead"] = Field(
+        "trf", description="Bounded trust region, Levenberg-Marquardt on a box transform, L-BFGS-B or Nelder-Mead.")
+    starts: int = Field(1, ge=1, le=16, description="The initial point plus starts-1 scrambled Sobol starts.")
+    seed: int = Field(0, ge=0, le=2147483647)
+    holdout_every: int = Field(0, ge=0, le=10, description=(
+        "Hold out every n-th strike in each maturity for out-of-sample error. 0 fits all quotes."))
+    max_evaluations: int = Field(150, ge=20, le=2000)
+
 class HedgeComparisonSettings(StrictModel):
     base_intervals: int = Field(12, ge=1, le=12)
     paths: int = Field(8192, ge=128, le=16384)
@@ -116,6 +127,8 @@ class Settings(HestonParameters):
     hedge_comparison: HedgeComparisonSettings | None = None
     ssvi_quotes: Literal["reference", "distorted"] | None = None
     sabr_calibration: SABRCalibrationSettings | None = None
+    heston_calibration: HestonCalibrationSettings | None = Field(
+        None, description="Optional Heston calibration objective, optimizer, multi-start and holdout settings.")
     barrier: BarrierSettings = Field(default_factory=BarrierSettings)
     lookback: LookbackSettings = Field(default_factory=LookbackSettings)
     sobol: SobolRun | None = Field(None, description="Optional Sobol comparison for European and basket options.")

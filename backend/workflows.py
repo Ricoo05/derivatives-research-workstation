@@ -274,8 +274,18 @@ def execute(module,c,market_snapshot=None):
         data = market_snapshot if market_snapshot is not None else snapshot()
         base, chain = data["settings"], data["chain"]
         initial = (c.calibration_initial or c).heston
+        options = {}
+        if c.heston_calibration is not None:
+            h = c.heston_calibration
+            options = dict(objective=h.objective, method=h.method, starts=h.starts, seed=h.seed,
+                           max_evaluations=h.max_evaluations)
+            if h.holdout_every:
+                shape = (len(chain["tenors"]), len(chain["strikes"]))
+                mask = np.zeros(shape, bool)
+                mask[:, h.holdout_every - 1::h.holdout_every] = True
+                options["holdout"] = mask
         result = calibrate(base["spot"], chain["strikes"], chain["tenors"], base["rate"],
-                           base["dividend"], chain["prices"], initial)
+                           base["dividend"], chain["prices"], initial, **options)
         if market_snapshot is not None:
             result.update(snapshot=data["id"], provenance=data["provenance"], symbol=data["symbol"])
         return result

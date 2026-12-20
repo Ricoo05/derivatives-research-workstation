@@ -198,32 +198,126 @@ def _quote_grid(strikes,tenors):
             raise ValueError("Strike and maturity axes must be finite, positive and strictly increasing")
     return axes
 
-def calibrate(s,strikes,tenors,r,q,observed,initial):
+HESTON_NAMES=("kappa","theta","xi","rho","v0")
+HESTON_LOWER=np.array([.1,.005,.05,-.95,.005])
+HESTON_UPPER=np.array([8,.25,1.5,.95,.25])
+OBJECTIVES=("price","vega","implied_vol")
+
+
+def _observed_vegas(s,strikes,tenors,r,q,observed):
+    """Black-Scholes vega at each quote's implied volatility, for vega-weighted residuals."""
+    from .analytics import greeks
+    vegas=np.empty_like(observed)
+    for i,t in enumerate(tenors):
+        for j,k in enumerate(strikes):
+            try:
+                vol=implied_vol(observed[i,j],s,k,t,r,q)
+            except ValueError as exc:
+                raise ValueError(f"Quote at strike {k:g} and maturity {t:g} identifies no implied volatility. "
+                                 "Use the price objective or remove the quote.") from exc
+            vegas[i,j]=greeks(s,k,t,r,q,vol)["vega"]
+    return vegas
+
+
+def calibrate(s,strikes,tenors,r,q,observed,initial,*,objective="price",method="trf",starts=1,seed=0,
+              spreads=None,holdout=None,max_evaluations=150):
+    """Fit Heston parameters to a call price grid and report fit diagnostics.
+
+    objective: "price" residuals in currency (default), "vega" price residuals divided
+    by Black-Scholes vega at each quote's implied volatility, which approximates
+    implied-volatility errors, or "implied_vol" exact model-minus-quote implied vols.
+    method: "trf" (bounded trust region, default), "lm" (Levenberg-Marquardt on a
+    logistic transform of the box), "lbfgsb" or "nelder_mead".
+    starts: the initial point plus starts-1 scrambled Sobol points in the box.
+    spreads: optional bid-ask widths. Residuals are divided by them.
+    holdout: optional boolean mask of quotes excluded from fitting and reported out of sample.
+    The default arguments reproduce the original single-start price fit.
+    """
     start=perf_counter()
     strikes,tenors=_quote_grid(strikes,tenors)
     observed=np.asarray(observed,dtype=float)
     if observed.shape!=(len(tenors),len(strikes)) or not np.isfinite(observed).all():
         raise ValueError("Observed price matrix must match strikes and maturities")
-    if observed.size < 5:
+    if objective not in OBJECTIVES:
+        raise ValueError(f"Unknown objective. Use one of {', '.join(OBJECTIVES)}")
+    mask=np.zeros(observed.shape,bool) if holdout is None else np.asarray(holdout,bool)
+    if mask.shape!=observed.shape:
+        raise ValueError("Holdout mask must match the quote grid")
+    if np.count_nonzero(~mask) < 5:
         raise ValueError("Five Heston parameters require at least five independent quotes")
     prepaid=s*np.exp(-q*tenors[:,None])
     intrinsic=np.maximum(prepaid-strikes*np.exp(-r*tenors[:,None]),0)
     if np.any(observed<intrinsic) or np.any(observed>prepaid):
         raise ValueError("Observed call violates European price bounds")
+    weights=np.ones(observed.shape)
+    if spreads is not None:
+        spreads=np.asarray(spreads,dtype=float)
+        if spreads.shape!=observed.shape or not np.all(np.isfinite(spreads)&(spreads>0)):
+            raise ValueError("Bid-ask spreads must be positive and match the quote grid")
+        weights=1/spreads
+    if objective=="vega":
+        weights=weights/_observed_vegas(s,strikes,tenors,r,q,observed)
+    observed_vols=None
+    if objective=="implied_vol":
+        observed_vols=np.array([[implied_vol(p,s,k,t,r,q) for k,p in zip(strikes,row)]
+                                for t,row in zip(tenors,observed)])
+    fitted=~mask
+
+    def model_prices(x,order=128,cutoff=180):
+        return np.array([heston_calls(s,strikes,t,r,q,x,order,cutoff) for t in tenors])
+
+    def errors(prices):
+        if objective=="implied_vol":
+            vols=np.array([[implied_vol(p,s,k,t,r,q,intrinsic="zero") for k,p in zip(strikes,row)]
+                           for t,row in zip(tenors,prices)])
+            return (vols-observed_vols)*weights
+        return (prices-observed)*weights
+
     def residual(x):
-        model=np.array([heston_calls(s,strikes,t,r,q,x) for t in tenors])
-        return (model-observed).ravel()
-    result=least_squares(residual,initial,bounds=([.1,.005,.05,-.95,.005],[8,.25,1.5,.95,.25]),max_nfev=150)
-    singular=np.linalg.svd(result.jac,compute_uv=False)
-    rank=int(np.linalg.matrix_rank(result.jac))
-    refined=np.array([heston_calls(s,strikes,t,r,q,result.x,192,300) for t in tenors])
+        return errors(model_prices(x))[fitted]
+
+    default=objective=="price" and method=="trf" and starts==1 and spreads is None and holdout is None
+    if default:
+        # Unchanged original path: identical solver call and diagnostics.
+        result=least_squares(residual,initial,bounds=(HESTON_LOWER,HESTON_UPPER),max_nfev=max_evaluations)
+        x,success,termination,nfev,jac,attempts,iterations=(result.x,result.success,str(result.message),
+                                                            result.nfev,result.jac,None,None)
+    else:
+        from .calibration import fit
+        found=fit(residual,initial,HESTON_LOWER,HESTON_UPPER,method=method,starts=starts,seed=seed,
+                  max_evaluations=max_evaluations)
+        x,success,termination,nfev,jac,iterations=(found.parameters,found.success,found.message,
+                                                    found.evaluations,found.jacobian,found.iterations)
+        attempts=[vars(a) for a in found.attempts]
+    from .calibration import diagnostics
+    report=diagnostics(residual,x,HESTON_LOWER,HESTON_UPPER,list(HESTON_NAMES))
+    if jac is not None:
+        singular=np.linalg.svd(jac,compute_uv=False)
+        rank=int(np.linalg.matrix_rank(jac))
+        condition=float(singular[0]/singular[-1]) if rank==5 else None
+    else:
+        rank,condition=report["rank"],report["condition"]
+    refined=model_prices(x,192,300)
     fine_residual=refined-observed
-    difference=float(np.max(np.abs(fine_residual.ravel()-result.fun)))
+    difference=float(np.max(np.abs(refined-model_prices(x))))
     validated=difference<=2e-6*s
-    message=result.message if validated else "Fourier prices failed integration refinement at the fitted parameters"
+    message=termination if validated else "Fourier prices failed integration refinement at the fitted parameters"
     if rank < 5:
         message+=". Quotes do not identify all five parameter directions."
-    return dict(parameters=result.x.tolist(),success=bool(result.success and validated and rank==5),message=message,
-                evaluations=result.nfev,rmse=float(np.sqrt(np.mean(fine_residual**2))),
+    kappa,theta,xi=x[0],x[1],x[2]
+    in_sample=fine_residual[fitted]
+    out_sample=fine_residual[mask]
+    return dict(parameters=x.tolist(),success=bool(success and validated and rank==5),message=message,
+                evaluations=int(nfev),rmse=float(np.sqrt(np.mean(in_sample**2))),
                 residuals=fine_residual.tolist(),seconds=perf_counter()-start,rank=rank,
-                refinement_error=difference,condition=float(singular[0]/singular[-1]) if rank==5 else None)
+                refinement_error=difference,condition=condition,
+                parameter_names=list(HESTON_NAMES),objective=objective,method=method,termination=termination,
+                iterations=iterations,starts=attempts,
+                objective_rmse=float(np.sqrt(np.mean(errors(refined)[fitted]**2))),
+                out_of_sample_rmse=float(np.sqrt(np.mean(out_sample**2))) if out_sample.size else None,
+                holdout_count=int(mask.sum()),
+                standard_errors=report["standard_errors"],correlation=report["correlation"],
+                weakly_identified=report["weakly_identified"],active_bounds=report["active_bounds"],
+                degrees_of_freedom=report["degrees_of_freedom"],
+                feller=dict(value=float(2*kappa*theta-xi*xi),satisfied=bool(2*kappa*theta>=xi*xi)),
+                bounds=dict(lower=HESTON_LOWER.tolist(),upper=HESTON_UPPER.tolist()))

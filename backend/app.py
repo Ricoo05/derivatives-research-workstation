@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
 from .market_data import ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot, store_snapshot
-from .schemas import FFTSettings, Module, Run, Settings
+from .schemas import FFTSettings, HestonCalibrationSettings, Module, Run, Settings
 from .workflows import snapshot,execute
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -58,7 +58,9 @@ def model_catalog():
         "european_fft": get_args(FFTSettings.model_fields["model"].annotation),
         "exercise_styles": get_args(Settings.model_fields["exercise_style"].annotation),
         "calibration": [
-            {"model": "Heston", "snapshots": ["Synthetic simulation data", "Imported user data"]},
+            {"model": "Heston", "snapshots": ["Synthetic simulation data", "Imported user data"],
+             "objectives": get_args(HestonCalibrationSettings.model_fields["objective"].annotation),
+             "optimizers": get_args(HestonCalibrationSettings.model_fields["method"].annotation)},
             {"model": "SABR", "snapshots": ["Synthetic simulation data"]},
         ],
         "european_engine": ENGINE,
