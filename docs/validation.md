@@ -418,9 +418,20 @@ Wrong-way CVA links default to the exposure driver's terminal value through a on
 
 **Native kernels.** The C++ engine adds Heston QE-M Monte Carlo and a discretely monitored arithmetic Asian with an exact geometric-Asian control variate. Both use independently seeded blocks, so results are bitwise identical for any worker count. CTest and the Python tests compare Heston with its Fourier price and the zero-vol-of-vol limit with Black–Scholes. They also check that a one-fixing geometric Asian equals the European price, and compare the Asian kernel with randomized Sobol. Windows Application Control blocks the native extension on the development host, so CI on Linux runs these tests.
 
+**Real Treasury data.** `research/treasury_study.py` uses real, public 2025 data stored with provenance and checksums in `research/data`. The data is 249 daily US Treasury par yield curves, together with the Federal Reserve's Gürkaynak–Sack–Wright fitted curves for the same days; the Fed's file is a staff research product, not an official release.
+
+| Check | Result |
+| --- | --- |
+| Svensson formula from the Fed's parameters against its published zero yields | Agree to their rounding, at most 0.00005 percentage points |
+| Our semiannual par formula from those zeros against the Fed's published par yields | Agree to the same rounding on every day and maturity from 1 to 30 years |
+| Treasury bootstrap repricing | Every curve reprices its quotes within 1.2e-16 |
+| Our bootstrapped zeros against the Fed's fitted zeros | Median absolute difference 0.6–9.4 bp by maturity, maximum 20 bp at 30 years |
+
+The two sources differ by design. Treasury interpolates on-the-run securities with a monotone convex spline; the Fed fits a smooth Svensson curve to off-the-run coupon securities. Their own par yields already differ by 1.1–5.1 bp in median, and our zero differences track that gap. These checks cover the rates code only. The option models have not been validated against market quotes.
+
 **API.** `POST /api/rates/curve` bootstraps a curve from deposit and swap quotes. It returns nodes, zero and forward grids and repricing errors, and can also value a bond, a swap and a cap with key-rate DV01. `POST /api/fx/options` returns the Garman–Kohlhagen price, all four deltas, 25- and 10-delta strikes for each convention and the ATM strikes. A premium-adjusted delta that cannot be reached is reported as unavailable with a reason. `POST /api/credit/cds` bootstraps hazards from spread quotes and returns survival and CDS legs. Given an expected-exposure profile, it also returns unilateral CVA. Invalid inputs return 422. Every response states its limitations, and `/api/models` lists the three endpoints under `extensions`.
 
 `POST /api/rates/schedule`, `/api/rates/multicurve`, `/api/fx/smile` and `/api/credit/exposure` expose the dated modules with bounded inputs, and every response states its limitations.
 
-Run `python -m pytest tests/test_rates.py tests/test_fx.py tests/test_credit.py tests/test_conventions.py tests/test_multicurve.py tests/test_fx_smile.py tests/test_exposure.py tests/test_native_kernels.py tests/test_extensions_api.py tests/test_extensions_api_v2.py`. The QuantLib comparisons run in CI, where QuantLib is required. They have also passed on the Windows development host since QuantLib's DLL began to load there.
+Run `python -m pytest tests/test_rates.py tests/test_fx.py tests/test_credit.py tests/test_conventions.py tests/test_multicurve.py tests/test_fx_smile.py tests/test_exposure.py tests/test_native_kernels.py tests/test_extensions_api.py tests/test_extensions_api_v2.py tests/test_treasury_real_data.py`. The QuantLib comparisons run in CI, where QuantLib is required. They have also passed on the Windows development host since QuantLib's DLL began to load there.
 

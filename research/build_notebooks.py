@@ -423,6 +423,19 @@ else:
     controlled = asian_monte_carlo(100., 100., 1., .05, .01, .25, True, fixings=12, paths=200_000)
     print('Asian plain', plain, 'controlled', controlled, 'variance ratio', (plain[1]/controlled[1])**2)
     print('Geometric closed form', geometric_asian(100., 100., 1., .05, .01, .25, True, 12))"""),
+    ("treasury-real-data","Real Treasury curves (2025)","Validate the rates code on real public data: 249 daily US Treasury par curves and the Federal Reserve's fitted zero curves for 2025. See research/data/SOURCES.md for provenance.",
+     """from research.treasury_study import run
+study = run()
+print(f"{study['days']} trading days, {study['first']} to {study['last']} (real data, not synthetic)")
+print('Svensson zero vs published SVENY, max |diff| in pct points:', study['svensson_zero_max_error_pct'])
+print('Our semiannual par conversion vs published SVENPY, max |diff|:', study['par_conversion_max_error_pct'])
+print('Treasury bootstrap repricing, max |error|:', study['bootstrap_repricing_max_error'])
+assert study['svensson_zero_max_error_pct'] <= 5e-5 + 1e-9 and study['par_conversion_max_error_pct'] <= 5e-5 + 1e-9
+print('Bootstrapped Treasury zero minus Fed fitted zero (bp), with the two sources' + chr(39) + ' own par gap:')
+for years, stats in study['zero_vs_gsw'].items():
+    par = study['treasury_par_vs_gsw_par'].get(years)
+    print(f"{years:>2}y  mean {stats['mean_bp']:6.2f}  median|.| {stats['median_abs_bp']:5.2f}  p95|.| {stats['p95_abs_bp']:5.2f}"
+          + (f"   par gap mean {par['mean_bp']:6.2f}" if par else ''))"""),
     ("native-performance","Native and portable performance","Time identical estimator definitions on the available engines. Random streams differ across implementations.",
      """from statistics import median
 from time import perf_counter

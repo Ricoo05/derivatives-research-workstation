@@ -931,7 +931,8 @@ def accept(page, url, screenshots):
     with urlopen(f"{url}/api/models", timeout=5) as handle:
         models_catalog = json.loads(handle.read().decode("utf8"))
     ext_by_name = {item["name"]: item for item in models_catalog.get("extensions", [])}
-    assert set(ext_by_name) == {"rates", "fx", "credit"}, ext_by_name
+    # The workstation screens use these three; the API may list further extensions.
+    assert {"rates", "fx", "credit"} <= set(ext_by_name), ext_by_name
     assert ext_by_name["rates"]["cap_models"] == ["black", "normal"]
 
     with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_init:

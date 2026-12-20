@@ -85,6 +85,11 @@ Credit uses piecewise-constant hazards and fixed recovery, independent of rates 
 
 **FX smile.** From an ATM volatility of 9.5%, a 25-delta risk reversal of −1.2% and a broker butterfly of 0.35%, all in premium-adjusted spot delta, the implied smile strangle is 0.394%. The vanna–volga smile then passes exactly through the three pillars. It agrees with the first-order Castagna–Mercurio formula within 0.001 in volatility between the pillars and diverges in the far wings, as expected.
 
+**Real Treasury curves.** The rates code was checked on real, public 2025 data: 249 daily US Treasury par curves and the Federal Reserve's Gürkaynak–Sack–Wright fitted curves for the same days.
+- From the Fed's published Svensson parameters, our code reproduces its published zero yields, and through our par formula its published par yields, to the 4-decimal rounding of the published figures.
+- Every Treasury curve bootstraps and reprices its quotes.
+- Our bootstrapped zero rates differ from the Fed's fitted zeros by a median of 0.6–9.4 bp, depending on maturity. That tracks the 1.1–5.1 bp gap between the two sources' own par yields, which reflect different securities and fitting methods.
+
 **Exposure and wrong-way CVA.** A 5-year payer swap simulated under Hull–White, with mean reversion 0.05 and volatility 1%, has a discounted EE at each reset that matches the Jamshidian swaption price within sampling error: USD 15,355 against 15,368 per million at two years. For a 5-year FX forward with a 3% hazard rate, CVA per million is USD 2,208, 5,125 and 8,796 at copula correlations −0.5, 0 and +0.5. The independent-default value is 5,220.
 
 ### 9. High-performance computing architecture
@@ -130,7 +135,7 @@ At 65,536 terminal draws the observed RMSE was USD 0.0700 for plain sampling and
 
 ### 14. Limitations
 
-Experiments use synthetic data, and the option studies use flat rates. No result here has been validated against licensed market quotes. Calibration standard errors are local and asymptotic. The rates modules have no settlement lags, IMM dates or convexity adjustment. The FX smile uses vanna–volga, whose far wings can leave arbitrage bounds. Wrong-way risk uses an uncalibrated Gaussian copula and ignores collateral and netting. The library is a research tool, not a trade-booking system. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
+Experiments use synthetic data, and the option studies use flat rates. The rates code has been validated on real public Treasury curves; the option and credit models have not been validated against market quotes. Calibration standard errors are local and asymptotic. The rates modules have no settlement lags, IMM dates or convexity adjustment. The FX smile uses vanna–volga, whose far wings can leave arbitrage bounds. Wrong-way risk uses an uncalibrated Gaussian copula and ignores collateral and netting. The library is a research tool, not a trade-booking system. The multi-asset risk example covers three USD underlyings and fixed quote volatilities within each horizon. The stock-and-option hedge marks use Black-Scholes evaluated at the simulated volatility state, with stock and option spreads, slippage, and liquidation. A model-consistent price delta can leave jump exposure. In one seeded study at 192 rebalances the RMS errors were USD 8.94 for Merton delta, USD 8.17 for the premium-matched Black-Scholes delta, and USD 21.69 unhedged.
 
 The Linux baseline measurements were 25.479 ms with one worker and 12.065 ms with four for one million antithetic paths on a two-CPU-quota AMD EPYC 7763 VM. At 10,000 paths four workers were slightly slower. Hardware and engine differences preclude a cross-platform speedup claim.
 
@@ -165,3 +170,5 @@ Validate calibration and backtests on licensed observed quotes and returns. Conn
 21. Andersen, L. (2008). Simple and Efficient Simulation of the Heston Stochastic Volatility Model. Journal of Computational Finance 11(3).
 22. Brigo, D., and Mercurio, F. (2006). Interest Rate Models: Theory and Practice. Springer.
 23. Gregory, J. (2020). The xVA Challenge. Wiley.
+24. Gürkaynak, R. S., Sack, B., and Wright, J. H. (2007). [The U.S. Treasury Yield Curve: 1961 to the Present](https://www.federalreserve.gov/data/yield-curve-tables/feds200628_1.html). Journal of Monetary Economics 54(8).
+25. U.S. Department of the Treasury. [Daily Treasury Par Yield Curve Rates](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve), 2025.
