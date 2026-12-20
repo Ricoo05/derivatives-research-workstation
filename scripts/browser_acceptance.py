@@ -923,6 +923,37 @@ def accept(page, url, screenshots):
     page.keyboard.press("Alt+i")
     expect(page.get_by_role("button", name="Hide inspector")).to_be_visible()
 
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_init:
+        page.get_by_role("navigation").get_by_role("button", name="Rates & fixed income", exact=True).click()
+    assert rates_init.value.status == 200, rates_init.value.text()
+    expect(page.get_by_role("heading", name="Zero & instantaneous forward curve")).to_be_visible()
+    expect(page.get_by_role("heading", name="Fixed-rate bond analytics")).to_be_visible()
+    expect(page.get_by_role("heading", name="Interest rate swap analytics")).to_be_visible()
+    expect(page.get_by_role("heading", name="Interest rate cap & floor")).to_be_visible()
+    expect(page.get_by_role("heading", name="Curve conventions and limitations")).to_be_visible()
+    page.get_by_label("Quote rate 1").fill("0.045")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_edit:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_edit.value.status == 200, rates_edit.value.text()
+    expect(page.locator("section", has=page.get_by_role("heading", name="Bootstrap repricing check"))).to_contain_text("0.0450")
+    capture(page, screenshots / "rates.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.get_by_label("Quote rate 1").fill("-0.01")
+    page.get_by_label("Quote rate 2").fill("-0.01")
+    page.get_by_label("Quote rate 3").fill("-0.005")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_err:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_err.value.status == 422
+    expect(page.get_by_role("alert")).to_be_visible()
+    page.get_by_role("combobox", name="Cap model").select_option("normal")
+    with page.expect_response(lambda r: r.url.endswith("/api/rates/curve") and r.request.method == "POST") as rates_normal:
+        page.get_by_role("button", name="Recalculate curve").first.click()
+    assert rates_normal.value.status == 200
+    expect(page.get_by_role("alert")).to_have_count(0)
+
     find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
     find_btn.focus()
     page.keyboard.press("Control+k")

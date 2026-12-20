@@ -227,6 +227,30 @@ export interface MarketSnapshot extends MarketSnapshotSummary{
  settings:{spot:number;rate:number;dividend:number};
  chain:{tenors:number[];strikes:number[];prices:number[][]};
 }
+export interface ModelCatalogExtension{
+ name:'rates'|'fx'|'credit';
+ endpoint:string;
+ instruments?:string[];
+ analytics?:string[];
+ cap_models?:string[];
+ conventions?:string[];
+}
+export type RatesFrequency=1|2|4|12;
+export interface RateQuote{kind:'deposit'|'swap';maturity:number;rate:number;frequency:RatesFrequency}
+export interface BondRequest{maturity:number;coupon:number;frequency:RatesFrequency}
+export interface SwapRequest{maturity:number;fixed_rate:number;frequency:RatesFrequency;notional:number;payer:boolean}
+export interface CapRequest{maturity:number;strike:number;vol:number;model:'black'|'normal';frequency:RatesFrequency;notional:number}
+export interface CurveRequest{quotes:RateQuote[];bond?:BondRequest;swap?:SwapRequest;cap?:CapRequest}
+export interface KeyRateDV01{maturity:number;kind:string;dv01:number}
+export interface CurveResult{
+ nodes:{maturity:number;discount:number;zero:number}[];
+ grid:{years:number[];zero:number[];forward:number[];forward_tenor:number};
+ repricing:{maturity:number;kind:string;quote:number;model:number}[];
+ limitations:string;
+ bond?:{price:number;ytm:number;macaulay_duration:number;modified_duration:number;convexity:number;dv01:number;key_rate_dv01:KeyRateDV01[]};
+ swap?:{value:number;par_rate:number;key_rate_dv01:KeyRateDV01[]};
+ cap?:{cap:number;floor:number;caplets:{start:number;end:number;forward:number;value:number}[];model:'black'|'normal'};
+}
 export interface ModelCatalog{
  modules:Module[];
  simulation:Settings['model'][];
@@ -234,6 +258,7 @@ export interface ModelCatalog{
  exercise_styles:NonNullable<Settings['exercise_style']>[];
  calibration:{model:string;snapshots:string[];objectives?:string[];optimizers?:string[]}[];
  european_engine:string;
+ extensions?:ModelCatalogExtension[];
 }
 export interface Result {spec:{module:Module;settings:Settings;market_snapshot_id?:string|null};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|MultiAssetRiskResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export type JobStatus='queued'|'running'|'cancelling'|'succeeded'|'failed'|'cancelled';
