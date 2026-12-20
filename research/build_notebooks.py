@@ -154,6 +154,195 @@ for case in report['scenarios']:
     assert abs(sum(row['pnl'] for row in case['instruments'])-case['pnl']) < 1e-10
     print(case['name'], 'full P&L and Greek estimate', case['pnl'], case['approximation'])
     print('Spot, volatility and rate contribution', case['factor_contribution'])"""),
+    ("heston-short-maturity","Heston short maturities","Check the adaptive composite Gauss–Legendre rule against the Black–Scholes limit and a Fourier-cosine reference at maturities from one day to one week.",
+     """import numpy as np
+from finos_core import Contract, price
+from finos_core.heston import heston_calls
+from tests.test_model_risk import cosine_puts
+params = [2., .04, .35, -.65, .05]
+strikes = np.array([96., 99., 100., 101., 104.])
+for t in (1/365, 1/252, 1/52):
+    calls = heston_calls(100., strikes, t, .035, .012, params)
+    puts = cosine_puts(100., strikes, t, .035, .012, params, 2048)
+    oracle = puts + 100*np.exp(-.012*t) - strikes*np.exp(-.035*t)
+    error = np.max(np.abs(calls - oracle))
+    assert error < 1e-10
+    print(f'T = {t:.5f}: max difference from cosine reference {error:.2e} USD')
+# With vanishing vol of vol and v0 = theta, Heston reduces to Black-Scholes with vol sqrt(theta).
+limit = [5., .04, 1e-4, 0., .04]
+far = np.array([5., 50., 100., 200., 2000.])
+calls = heston_calls(100., far, .25, .03, .01, limit)
+bsm = np.array([price(Contract(100., k, .25, .03, .01, .2, True)) for k in far])
+assert np.all(np.abs(calls - bsm) <= 1e-8*np.maximum(100., far) + 1e-6)
+print('Far-strike errors against the Black-Scholes limit', np.abs(calls - bsm))"""),
+    ("fft-interpolation","FFT strike-interpolation guard","Show that coarse Carr–Madan grids are rejected at short maturities and how many points each maturity needs.",
+     """from finos_core.fft import bsm_fft
+from finos_core import Contract, price
+strikes = [90., 100., 110.]
+needed = {}
+for years in (.02, .05, .1, .25, 1.):
+    for points in (2048, 4096, 8192, 16384, 32768):
+        try:
+            values = bsm_fft(100., strikes, years, .03, .01, .2, n=points)
+        except ValueError as exc:
+            assert 'interpolation' in str(exc)
+            continue
+        needed[years] = points
+        exact = [price(Contract(100., k, years, .03, .01, .2, True)) for k in strikes]
+        print(f'T = {years:<5} needs {points:>6} points; max error {max(abs(a - b) for a, b in zip(values, exact)):.2e}')
+        break
+assert needed[.02] >= needed[1.]
+unguarded = bsm_fft(100., strikes, .02, .03, .01, .2, n=2048, interpolation_tolerance=None)
+print('Unguarded 2048-point prices at T = 0.02 (convergence studies only)', unguarded)"""),
+    ("implied-vol-identification","Implied volatility identification","Distinguish quotes that fix a volatility from quotes at intrinsic value or within rounding of it.",
+     """from finos_core import Contract, price
+from finos_core.analytics import UnidentifiableVolatility, implied_vol
+deep_put = price(Contract(100, 300, .1, 0, 0, .3, False))
+print('Deep in-the-money put quote', deep_put)
+try:
+    implied_vol(deep_put, 100, 300, .1, 0, 0, False)
+    raise AssertionError('expected the quote to be rejected')
+except UnidentifiableVolatility as exc:
+    assert exc.upper >= .3
+    print('Rejected:', exc)
+print('Legacy result with intrinsic="zero":', implied_vol(deep_put, 100, 300, .1, 0, 0, False, intrinsic='zero'))
+tiny = price(Contract(100, 300, .1, 0, 0, .3, True))
+for method in ('brent', 'bisection', 'newton'):
+    vol = implied_vol(tiny, 100, 300, .1, 0, 0, True, method)
+    assert abs(vol - .3) < 1e-9
+    print(f'{method}: {tiny:.3e} USD call inverts to {vol:.12f}')"""),
+    ("calibration-diagnostics","Calibration objectives and diagnostics","Compare objectives and optimizers on a noisy synthetic chain, then read standard errors, correlations, holdout error and identification flags.",
+     """import numpy as np
+from finos_core.heston import HESTON_NAMES, calibrate, surface
+strikes = 100*np.linspace(.82, 1.18, 9)
+tenors = np.array([.25, .5, 1., 2.])
+truth = (2., .04, .35, -.65, .05)
+clean = np.array(surface(100, strikes, tenors, .03, .01, truth)['prices'])
+rng = np.random.default_rng(5)
+noisy = np.clip(clean + rng.normal(0, .01, clean.shape), 0, None)
+holdout = np.zeros(clean.shape, bool)
+holdout[:, 1::3] = True
+start = (1.5, .06, .4, -.4, .035)
+for options in (dict(), dict(objective='vega'), dict(objective='implied_vol'), dict(method='lm'), dict(starts=4)):
+    fit = calibrate(100, strikes, tenors, .03, .01, noisy, start, holdout=holdout, **options)
+    assert fit['success'], fit['message']
+    print(options or 'default', 'params', np.round(fit['parameters'], 4),
+          f"in-sample {fit['rmse']:.4f} out-of-sample {fit['out_of_sample_rmse']:.4f} USD, {fit['evaluations']} evaluations")
+fit = calibrate(100, strikes, tenors, .03, .01, noisy, start, holdout=holdout)
+for name, value, error in zip(HESTON_NAMES, fit['parameters'], fit['standard_errors']):
+    print(f'{name:>6} {value:9.5f} ± {error:.5f}')
+print('Largest |correlation|', max(abs(c) for i, row in enumerate(fit['correlation']) for j, c in enumerate(row) if i != j))
+print('Weakly identified', fit['weakly_identified'], 'Active bounds', fit['active_bounds'], 'Feller', fit['feller'])"""),
+    ("mc-greeks","Monte Carlo Greeks","Compare pathwise, likelihood-ratio and finite-difference estimators with closed form, including a digital payoff where the pathwise method fails.",
+     """from finos_core.analytics import greeks
+from finos_core.sensitivities import digital_greeks, mc_sensitivities
+args = (100, 105, .8, .03, .01, .22)
+exact = greeks(*args, True)
+for method in ('pathwise', 'likelihood_ratio', 'finite_difference'):
+    est = mc_sensitivities(*args, method=method, paths=400_000, seed=11)
+    for name in ('delta', 'gamma', 'vega'):
+        if est[name] is None:
+            print(f'{method:>17} {name}: unavailable ({est["unavailable"][name]})')
+            continue
+        z = (est[name]['value'] - exact[name])/est[name]['standard_error']
+        print(f'{method:>17} {name}: {est[name]["value"]:.5f} ± {est[name]["standard_error"]:.5f} (exact {exact[name]:.5f}, z = {z:+.2f})')
+        if method != 'finite_difference':
+            assert abs(z) < 4.5
+digital = digital_greeks(*args, True)
+lr = mc_sensitivities(*args, payoff='digital_call', method='likelihood_ratio', paths=600_000, seed=7)
+for name in ('price', 'delta', 'vega'):
+    assert abs(lr[name]['value'] - digital[name]) < 4.5*lr[name]['standard_error']
+    print('digital', name, lr[name]['value'], digital[name])
+print('Closed-form charm, color, zomma', exact['charm'], exact['color'], exact['zomma'])"""),
+    ("market-data-parquet","Market snapshots and Parquet","Import a USD call chain, verify its content ID and round-trip it through Parquet.",
+     """import csv, io
+from backend.market_data import ChainImport, build_snapshot, parquet_available
+from backend.workflows import snapshot
+market = snapshot()
+chain, settings = market['chain'], market['settings']
+stream = io.StringIO()
+writer = csv.writer(stream)
+writer.writerow(['years', 'strike', 'call_price'])
+for t, row in zip(chain['tenors'], chain['prices']):
+    writer.writerows((t, k, p) for k, p in zip(chain['strikes'], row))
+spec = ChainImport(symbol='DEMO', source='Synthetic notebook chain', as_of='2026-12-20T15:00:00+00:00',
+                   spot=settings['spot'], rate=settings['rate'], dividend=settings['dividend'], csv=stream.getvalue())
+first, again = build_snapshot(spec), build_snapshot(spec)
+assert first['id'] == again['id']
+print('Content ID', first['id'], 'provenance', first['provenance'])
+if parquet_available():
+    from backend.market_data import snapshot_from_parquet, snapshot_to_parquet
+    data = snapshot_to_parquet(first)
+    assert snapshot_from_parquet(data) == first
+    print(f'Parquet round trip verified, {len(data)} bytes')
+else:
+    print('Parquet skipped: install the optional pyarrow extra')"""),
+    ("benchmark-scaling","Benchmark memory and scaling","Read the measured benchmark artifact and its fitted time and memory exponents.",
+     """import json
+data = json.loads((root/'benchmarks'/'results.json').read_text(encoding='utf-8'))
+print('Measured on', data['platform'], data['processor'], 'Python', data['python'], 'engine', data['engine'])
+for row in data['rows']:
+    print(f"{row['workload']:<46} {row['count']:>9,} {row['median_ms']:>10.3f} ms {row.get('peak_traced_mib', float('nan')):>7.1f} MiB")
+for fit in data.get('scaling', []):
+    print(f"{fit['workload']:<46} time ~ n^{fit['time_exponent']:.2f}  memory ~ n^{fit.get('memory_exponent', float('nan')):.2f}")
+assert data['rows'] and all(row['median_ms'] > 0 for row in data['rows'])"""),
+    ("rates-curves","Rates: curves, bonds, swaps and caps","Bootstrap a single curve, then price bonds, swaps and caps and measure key-rate risk.",
+     """from finos_core.rates import (Deposit, Swap, bond_price, bond_risk, bond_yield, bootstrap, cap_price,
+                               key_rate_dv01, par_swap_rate, swap_value)
+quotes = [Deposit(.25, .031), Deposit(.5, .033), Swap(1, .035), Swap(2, .037, 2), Swap(3, .038, 2),
+          Swap(5, .039), Swap(7, .0395), Swap(10, .04)]
+curve = bootstrap(quotes)
+for q in quotes:
+    print(f'{type(q).__name__:<7} {q.maturity:>5} quote {q.rate:.4%} zero {curve.zero(q.maturity):.4%} DF {curve.discount(q.maturity):.6f}')
+    if isinstance(q, Swap):
+        assert abs(par_swap_rate(curve, q.maturity, q.frequency) - q.rate) < 1e-12
+price = bond_price(curve, 6, .045)
+ytm = bond_yield(price, 6, .045)
+risk = bond_risk(6, .045, ytm)
+print(f'6y 4.5% bond: price {price:.6f}, yield {ytm:.6%}, modified duration {risk["modified_duration"]:.4f}, convexity {risk["convexity"]:.4f}')
+for row in key_rate_dv01(quotes, lambda c: swap_value(c, 7, .0395, notional=1e7)):
+    print('7y payer swap key-rate DV01', row['maturity'], round(row['dv01'], 2))
+cap = cap_price(curve, 5, .04, .25)
+floor = cap_price(curve, 5, .04, .25, floor=True)
+normal = cap_price(curve, 5, .04, .009, model='normal')
+print('5y 4% cap (Black 25%)', cap['value'], 'floor', floor['value'], 'cap (normal 90bp)', normal['value'])"""),
+    ("fx-options","FX options and delta conventions","Price Garman–Kohlhagen options and convert between strikes and the four market delta conventions.",
+     """from finos_core.fx import CONVENTIONS, atm_strike, delta, fx_forward, garman_kohlhagen, strike_from_delta
+spot, t, rd, rf, vol = 1.0850, .75, .042, .028, .095
+forward = fx_forward(spot, t, rd, rf)
+print('Forward', forward)
+for convention in CONVENTIONS:
+    call = strike_from_delta(.25, spot, t, rd, rf, vol, True, convention)
+    put = strike_from_delta(-.25, spot, t, rd, rf, vol, False, convention)
+    assert abs(delta(spot, call, t, rd, rf, vol, True, convention) - .25) < 1e-12
+    print(f'{convention:<26} 25-delta call strike {call:.6f}  put strike {put:.6f}')
+for pa in (False, True):
+    k = atm_strike(spot, t, rd, rf, vol, premium_adjusted=pa)
+    print('Delta-neutral straddle strike', 'premium-adjusted' if pa else 'unadjusted', k,
+          'call premium', garman_kohlhagen(spot, k, t, rd, rf, vol, True))"""),
+    ("credit-cva","Credit: CDS bootstrap and CVA","Bootstrap hazard rates from CDS spreads, then compute unilateral CVA for an FX forward from a simulated exposure profile.",
+     """import numpy as np
+from finos_core.credit import bootstrap_hazards, cds_legs, cva
+from finos_core.rates import flat_curve
+discount = flat_curve(.035)
+quotes = [(1, .006), (3, .009), (5, .012), (7, .0135), (10, .015)]
+credit = bootstrap_hazards(discount, quotes, recovery=.4)
+for (maturity, spread), hazard in zip(quotes, credit.hazards):
+    legs = cds_legs(discount, credit, maturity)
+    assert abs(legs['par_spread'] - spread) < 1e-12
+    print(f'{maturity:>3}y spread {spread:.2%} hazard {hazard:.4%} survival {credit.survival(maturity):.4f}')
+# Expected positive exposure of a 5y FX forward (long foreign) under GBM, simulated at quarterly dates.
+spot, strike, maturity, rd, rf, vol = 1.0, 1.05, 5., .035, .02, .1
+times = np.linspace(0, maturity, 21)
+z = np.random.default_rng(1).standard_normal((times.size, 100_000))
+exposure = []
+for t, draws in zip(times, z):
+    s = spot*np.exp((rd - rf - vol*vol/2)*t + vol*np.sqrt(t)*draws)
+    value = s*np.exp(-rf*(maturity - t)) - strike*np.exp(-rd*(maturity - t))
+    exposure.append(np.maximum(value, 0).mean())
+result = cva(discount, credit, times, np.array(exposure)*1e7, recovery=.4)
+print(f'CVA on 10m notional: {result["cva"]:,.2f}')
+assert result['cva'] > 0"""),
     ("native-performance","Native and portable performance","Time identical estimator definitions on the available engines. Random streams differ across implementations.",
      """from statistics import median
 from time import perf_counter
