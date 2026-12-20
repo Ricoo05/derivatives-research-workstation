@@ -87,7 +87,13 @@ The local Edge run verified the synthetic snapshot, creation of a European optio
 
 ## Benchmark checkpoint
 
-Five measured repetitions after one warm-up on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.074 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 78.293 ms median. The 78-quote Heston calibration measured an 86.363 ms median. These are local NumPy and SciPy measurements. Memory profiling remains open. See the [raw samples](../benchmarks/results.json).
+Each workload is timed five times after one warm-up. The first checkpoint ran on an Intel Core i7-10750H. The one-million-path result uses exact GBM terminal draws in antithetic pairs. It measured a 13.074 ms median runtime and USD 0.01042 standard error. Marking 10,000 options and computing Greeks measured a 78.293 ms median. The 78-quote Heston calibration measured an 86.363 ms median.
+
+The 20 December rerun on the same Windows NumPy host adds peak traced memory per call and fitted scaling exponents. The one-million-path GBM median was 13.649 ms with a 1.5 MiB peak. Paths are simulated in chunks, so memory grows as n^0.45 while time grows as n^0.91. Marking 10,000 options took 84.972 ms, with time and memory both linear in the position count. Monte Carlo Greeks at 800,000 paths took 51 to 53 ms and 44 to 49 MiB. Their memory is linear because all terminal draws are kept to compute standard errors.
+
+The default Heston calibration now takes a 493.7 ms median, against the earlier 86.4 ms. The increase comes from the convergence check on the integration rule added for short maturities. It also comes from the finite-difference Jacobian behind the new standard errors. The vega-weighted fit from four starts took 1.905 s.
+
+Peak memory comes from tracemalloc. It covers Python and NumPy allocations but not memory inside the C++ engine, so native rows are lower bounds. These are local NumPy and SciPy measurements. See the [raw samples](../benchmarks/results.json) and `python -m scripts.benchmark`.
 
 ## Linux native validation
 
@@ -192,6 +198,30 @@ For one $100 at-the-money one-year call with 5% rate, 1% yield and 20% volatilit
 On 4,096 equally spaced strikes from $65 to $150, using $100 spot, one year, 3.5% rate, 1.2% yield and Heston parameters `(2, .04, .35, −.65, .05)`, default FFT and 128-node Gauss–Legendre inversion differed by at most $0.00000066. The local Windows medians over five timings after one warm-up, with BLAS and OpenMP capped at one thread, were 3.43 ms for FFT and 26.25 ms for direct quadrature. This dense-grid timing excludes calibration.
 
 Run `python -m pytest tests/test_fft.py` to verify calls and puts against closed form and independently integrated Riccati equations with cosine payoff inversion. The regression cases cover inaccessible damping moments, the zero-discriminant contour limit and the approach to deterministic variance as vol of vol vanishes.
+
+Since 20 December 2026, the call also rejects strike grids whose spline interpolation error is not resolved. The guard compares a spline through alternate log-strike nodes with the full spline. It takes one eighth of their maximum difference as the error estimate of the full spline and raises above 1e-6 of the price scale. Short maturities therefore need more points. For Black–Scholes–Merton at 20% volatility, 0.02 years needs 16,384 points and 0.05 to 0.1 years needs 8,192. `interpolation_tolerance=None` disables the guard for convergence studies.
+
+## Heston short maturities
+
+Gauss–Legendre inversion now uses composite panels. Panels are added until a dyadic estimate of the integrand tail falls below 1e-10 and the sampled characteristic function is not rising. The rule then doubles its panels until two successive prices agree within 1e-9·max(F, K) and returns the coarser of the pair. Default prices that were already resolved are unchanged to the bit. Prices outside the static bounds by more than 1e-8 of scale raise an error; smaller excursions are clipped onto the bounds. At one day to expiry, the error against the Black–Scholes limit fell from 2.7e-2 to 3.3e-9. Strikes from 5 to 2,000 at 0.25 years agree with that limit within 1e-8·max(100, K). Run `python -m pytest tests/test_heston_short_maturity.py`.
+
+## Implied volatility identification
+
+A quote equal to its intrinsic value, or to zero, is reproduced by every volatility up to some positive level, so it identifies no volatility. `implied_vol` raises `UnidentifiableVolatility` for such quotes and reports that upper level, instead of returning 0. A positive time value also raises when rounding of the quote moves the solved volatility by more than 1e-6 relative. That rounding is 4 ulp of max(quote, intrinsic). `intrinsic="zero"` keeps the previous result. Out-of-the-money quotes as small as 1e-31 USD still invert to 1e-9 relative with all three solvers. Run `python -m pytest tests/test_implied_vol_identification.py`.
+
+## Calibration objectives and diagnostics
+
+`heston.calibrate` fits price residuals, price residuals divided by Black–Scholes vega at each quote's implied volatility, or exact implied-volatility residuals. Residuals can be divided by bid-ask widths. The optimizers are bounded trust region, Levenberg–Marquardt on a logistic box transform, L-BFGS-B and Nelder–Mead. A fit can start from the initial point plus scrambled Sobol points, and every start is reported. Held-out quotes give an out-of-sample RMSE.
+
+The diagnostics report the Jacobian rank and condition number. Standard errors are s²(JᵀJ)⁺ with s² equal to the residual sum of squares over its degrees of freedom. They describe local curvature under independent equal-variance residuals and are not a confidence statement for misspecified models. Parameters whose correlations reach 0.98, or that load on a rank-deficient direction, are flagged as weakly identified. The Feller condition is reported. Tests recover clean Heston parameters with every objective and with Levenberg–Marquardt and multi-start fits. They also check that standard errors match ordinary least squares on a linear model and that an unidentified sum of two parameters is flagged. L-BFGS-B and Nelder–Mead usually need 600 or more evaluations before they report success. Run `python -m pytest tests/test_calibration_framework.py`.
+
+## Monte Carlo sensitivities
+
+`sensitivities.mc_sensitivities` estimates delta, gamma and vega under GBM for calls, puts and cash-or-nothing digitals. It uses pathwise derivatives, likelihood-ratio weights or central bumps with common random numbers. Standard errors count antithetic pairs as independent observations. Pathwise gamma for vanilla payoffs and pathwise Greeks for digitals do not exist, so they are reported as unavailable with a reason. Each estimator agrees with closed form within 4.5 standard errors at 400,000 paths, and the likelihood-ratio estimator does so for digitals too. Closed-form charm, color and zomma agree with central differences to 1e-6 relative. Run `python -m pytest tests/test_sensitivities.py`.
+
+## Parquet market snapshots
+
+Imported chains export as long-format Parquet with symbol, source, timestamp, provenance, settings and the content ID in the schema metadata. Reading a file back revalidates every quote against the CSV import rules and rejects it if the recomputed ID differs. Parquet requires the optional `pyarrow` extra. GitHub CI pins `pyarrow==26.0.1` and runs the round-trip tests.
 
 ## Merton jump diffusion
 
