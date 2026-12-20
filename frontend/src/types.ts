@@ -136,7 +136,7 @@ export interface AmericanPricing {
  grid_refinement:{spatial_intervals:number;time_steps:number;value:number}[];
 }
 export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
-export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][]}
+export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][];snapshot?:string;provenance?:string;symbol?:string}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 interface HedgeMetrics {
  errors:number[];mean:number;rms:number;gross_rms:number;mean_cost:number;mean_financed_cost:number;
@@ -164,7 +164,28 @@ export interface GreekHedgeStudy {
    cash:number[];pnl:number[];delta:number[];gamma:number[];vega:number[];cumulative_cost:number[]}[];
 }
 export interface Hedge {trace:number[][];errors:number[];mean:number;rms:number;mean_cost:number;loss95:number}
-export interface Result {spec:{module:Module;settings:Settings};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|MultiAssetRiskResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
+export interface MarketSnapshotSummary{
+ id:string;
+ schema_version:number;
+ symbol:string;
+ provenance:string;
+ source:string;
+ as_of:string;
+ currency:'USD';
+}
+export interface MarketSnapshot extends MarketSnapshotSummary{
+ settings:{spot:number;rate:number;dividend:number};
+ chain:{tenors:number[];strikes:number[];prices:number[][]};
+}
+export interface ModelCatalog{
+ modules:Module[];
+ simulation:Settings['model'][];
+ european_fft:NonNullable<Settings['fft']>['model'][];
+ exercise_styles:NonNullable<Settings['exercise_style']>[];
+ calibration:{model:string;snapshots:string[];objectives?:string[];optimizers?:string[]}[];
+ european_engine:string;
+}
+export interface Result {spec:{module:Module;settings:Settings;market_snapshot_id?:string|null};engine:string;seconds:number;version:string;result:Workbench|Pricing|AmericanPricing|Surface|SSVIResult|Calibration|SABRCalibration|Risk|RiskBacktestResult|MultiAssetRiskResult|StressMatrix|Hedge|HedgeComparison|GreekHedgeStudy|BasketResult|AsianResult|BarrierResult|LookbackResult}
 export type JobStatus='queued'|'running'|'cancelling'|'succeeded'|'failed'|'cancelled';
 export interface JobView{
  id:string;

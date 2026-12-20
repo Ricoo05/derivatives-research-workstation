@@ -420,6 +420,32 @@ def accept(page, url, screenshots):
     result = navigation("Calibration studio", "calibration", "Heston parameter fit")["result"]
     assert result["success"] and result["rmse"] < 1e-5
     assert result["evaluations"] > 1 and result["rank"] == 5
+
+    page.get_by_role("button", name="Import CSV chain").click()
+    import_panel = page.locator("section").filter(has=page.get_by_role("heading", name="Market snapshot & CSV import"))
+    import_panel.get_by_label("Symbol").fill("TEST-CSV")
+    with page.expect_response(lambda r: r.url.endswith("/api/market-snapshots/import") and r.request.method == "POST") as imported_resp:
+        import_panel.get_by_role("button", name="Import snapshot").click()
+    assert imported_resp.value.status == 201, imported_resp.value.text()
+    imported_snap = imported_resp.value.json()
+    assert imported_snap["provenance"] == "Imported user data"
+    expect(page.locator(".metadata")).to_contain_text("Imported user data")
+    expect(page.locator(".metadata")).to_contain_text("TEST-CSV")
+
+    status_csv_cal, csv_cal_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_csv_cal == 200, csv_cal_payload
+    assert csv_cal_payload["spec"]["market_snapshot_id"] == imported_snap["id"]
+    assert csv_cal_payload["result"]["provenance"] == "Imported user data"
+    assert csv_cal_payload["result"]["rmse"] < 1e-5
+
+    with page.expect_response(lambda r: f"/api/market-snapshots/{imported_snap['id']}/parquet" in r.url) as parquet_resp:
+        import_panel.get_by_role("button", name="Export Parquet").click()
+    assert parquet_resp.value.status in (200, 501), parquet_resp.value.status
+
+    import_panel.get_by_role("combobox", name="Market snapshot").select_option("")
+    expect(page.locator(".metadata")).to_contain_text("Synthetic simulation data")
+    status_syn_cal, _ = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_syn_cal == 200
     capture(page, screenshots / "calibration.png")
 
     page.get_by_role("combobox", name="Calibration model").select_option("sabr")

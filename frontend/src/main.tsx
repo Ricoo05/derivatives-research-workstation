@@ -1,9 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type JobView,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
+import {MarketSnapshotPanel} from './MarketSnapshotPanel';
 import {Views,Panel} from './views';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
@@ -100,6 +101,10 @@ function App(){
  const [bench,setBench]=useState<{engine:string;rows:{workload:string;count:number;engine?:string;workers?:number;median_ms:number}[]}>();
  const [activeJob,setActiveJob]=useState<JobView|null>(null);
  const [health,setHealth]=useState<{engine:string;version:string;ok:boolean}>({engine:'Local research',version:'',ok:true});
+ const [models,setModels]=useState<ModelCatalog|null>(null);
+ const [snapshots,setSnapshots]=useState<MarketSnapshotSummary[]>([]);
+ const [selectedSnapshotId,setSelectedSnapshotId]=useState<string|null>(null);
+ const [selectedSnapshotDetail,setSelectedSnapshotDetail]=useState<MarketSnapshot|null>(null);
  const serial=useRef(0);
  const replay=useRef<Result|null>(null);
  const syncAbort=useRef<AbortController|null>(null);
@@ -154,17 +159,19 @@ function App(){
   }
  }
 
- async function compute(p:Module,s:Settings){
+ async function compute(p:Module,s:Settings,snapshotOverride?:string|null){
  const saved=replay.current;
  replay.current=null;
  cleanupInFlight(true);
  const id=++serial.current;setBusy(true);setError('');setNotice('');
+ const marketId=p==='calibration'&&!s.sabr_calibration?(snapshotOverride!==undefined?snapshotOverride:selectedSnapshotId):null;
+ const runBody={module:p,settings:s,...(marketId?{market_snapshot_id:marketId}:{})};
  const useJob=!saved&&shouldUseJob(p,s);
  if(useJob){
   const controller=new AbortController();
   syncAbort.current=controller;
   try{
-   const job=await api<JobView>('jobs',{module:p,settings:s},{signal:controller.signal});
+   const job=await api<JobView>('jobs',runBody,{signal:controller.signal});
    if(id!==serial.current)return;
    syncAbort.current=null;
    setActiveJob(job);
@@ -210,7 +217,7 @@ function App(){
  }
  const controller=new AbortController();
  syncAbort.current=controller;
- try{const b=await api<Result>('run',{module:p,settings:s},{signal:controller.signal});if(id===serial.current){
+ try{const b=await api<Result>('run',runBody,{signal:controller.signal});if(id===serial.current){
    syncAbort.current=null;
    setBundle(b);
    setHealth(h=>({...h,ok:true}));
@@ -228,11 +235,25 @@ function App(){
   api<{engine:string;version:string}>('health',undefined,{signal:controller.signal})
    .then(h=>setHealth({engine:h.engine,version:h.version,ok:true}))
    .catch(()=>{if(!controller.signal.aborted)setHealth(h=>({...h,ok:false}))});
+  api<ModelCatalog>('models',undefined,{signal:controller.signal})
+   .then(m=>setModels(m))
+   .catch(()=>{});
+  api<MarketSnapshotSummary[]>('market-snapshots',undefined,{signal:controller.signal})
+   .then(list=>setSnapshots(list))
+   .catch(()=>{});
   api<{settings:Settings}>('snapshot',undefined,{signal:controller.signal})
    .then(d=>setSettings(d.settings))
    .catch(e=>{if(!controller.signal.aborted){setError(String(e));setBusy(false)}});
   return()=>{controller.abort();cleanupInFlight(false)};
  },[]);
+ useEffect(()=>{
+  if(!selectedSnapshotId){setSelectedSnapshotDetail(null);return}
+  const controller=new AbortController();
+  api<MarketSnapshot>('market-snapshots/'+encodeURIComponent(selectedSnapshotId),undefined,{signal:controller.signal})
+   .then(detail=>{if(!controller.signal.aborted)setSelectedSnapshotDetail(detail)})
+   .catch(e=>{if(!controller.signal.aborted)setError(String(e))});
+  return()=>controller.abort();
+ },[selectedSnapshotId]);
  const ready=!!settings;
  useEffect(()=>{if(!settings)return;setNotice('');setError('');
  if(modulePage){void compute(page as Module,settings);return}
@@ -260,9 +281,14 @@ function App(){
  const sabr=page==='calibration'?settings?.sabr_calibration:null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
- const snapshotId=current&&'snapshot' in current.result
+ const snapshotId=current&&'snapshot' in current.result&&current.result.snapshot&&!(page==='calibration'&&!sabr&&!selectedSnapshotId)
    ?current.result.snapshot:settings?.snapshot??'SYN-EQ-01';
- const dirty=!!current && JSON.stringify(settings)!==JSON.stringify(current.spec.settings);
+ const activeCalibrationSnapshot=page==='calibration'&&!sabr?selectedSnapshotDetail:null;
+ const provenanceLabel=activeCalibrationSnapshot
+   ?activeCalibrationSnapshot.provenance
+   :(page==='calibration'&&!sabr)?'Synthetic simulation data':(current&&'provenance' in current.result&&current.result.provenance)?current.result.provenance:'Synthetic simulation data';
+ const displaySnapshotId=activeCalibrationSnapshot?`${activeCalibrationSnapshot.symbol} · ${activeCalibrationSnapshot.id.slice(0,12)}`:snapshotId;
+ const dirty=!!current && (JSON.stringify(settings)!==JSON.stringify(current.spec.settings)||(page==='calibration'&&!sabr&&(selectedSnapshotId??null)!==(current.spec.market_snapshot_id??null)));
  function nav(p:Page){setPage(p);setPalette(false);setQuery('')}
  async function save(){if(!current)return;try{const v=await api<{id:string}>('experiments',current.spec);setNotice('Saved experiment '+v.id.slice(0,8))}catch(e){setError(String(e))}}
  async function restore(uid:string){
@@ -275,22 +301,42 @@ function App(){
      if(id!==serial.current)return;
      syncAbort.current=null;
      replay.current=saved;
+     setSelectedSnapshotId(saved.spec.market_snapshot_id??null);
      setSettings(saved.spec.settings);
      setBundle(undefined);
      nav(saved.spec.module);
    }catch(e){if(!controller.signal.aborted&&id===serial.current)setError(String(e))}
  }
+ const simulationModels=models?.simulation??['Heston','GBM','Merton'];
+ const fftModels=models?.european_fft??['BSM','Heston','Merton'];
+ const exerciseStyles=models?.exercise_styles??['european','american'];
+ const calibrationModels=models?.calibration.map(item=>item.model)??['Heston','SABR'];
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'}><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button onClick={()=>setPalette(true)}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>{localStorage.setItem('finos.layout.v1',JSON.stringify({page,inspector,width:wide}));setNotice('Workspace layout saved')}}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
  <main><div className="title"><h1>{titles[page]}</h1>{modulePage&&<button onClick={()=>setInspector(!inspector)}>{inspector?'Hide':'Show'} inspector</button>}</div>
- <div className="metadata"><span className="dot"/> Synthetic simulation data <span>·</span> {snapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> USD</>}</div>
+ <div className="metadata"><span className="dot"/> {provenanceLabel} <span>·</span> {displaySnapshotId}{snapshotId.startsWith('SYN-SSVI-')?<><span>·</span> Forward moneyness</>:<><span>·</span> {activeCalibrationSnapshot?.currency??'USD'}</>}</div>
  {error&&<div role="alert" className="error">{error}</div>}{notice&&<div role="status" className="notice">{notice}</div>}
  {modulePage&&<div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}><article>
+ {page==='calibration'&&!sabr&&<div className="panels market-section"><Panel wide title="Market snapshot & CSV import" tag={selectedSnapshotDetail?selectedSnapshotDetail.provenance:'Synthetic simulation data'}>
+  <MarketSnapshotPanel
+   snapshots={snapshots}
+   selectedId={selectedSnapshotId}
+   selectedDetail={selectedSnapshotDetail}
+   onSelect={id=>setSelectedSnapshotId(id)}
+   onImported={created=>{
+    setSnapshots(prev=>[created,...prev.filter(item=>item.id!==created.id)]);
+    setSelectedSnapshotId(created.id);
+    setSelectedSnapshotDetail(created);
+   }}
+   onNotice={msg=>setNotice(msg)}
+   onError={msg=>setError(msg)}
+  />
+ </Panel></div>}
  {current&&<><div className="panels"><Views bundle={current}/></div><div className="actions"><button onClick={save} disabled={busy||dirty}>Save experiment</button><button onClick={()=>exportJSON(current)}>Export result</button></div></>}
  {!current&&<p role="status">{busy?'Calculating research output…':'No result available.'}</p>}</article>
  {inspector&&settings&&<aside><div className="inspector-title">Model inspector</div><form onSubmit={e=>{e.preventDefault();void compute(page as Module,settings)}}>
- {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}><option>Heston</option><option>GBM</option><option>Merton</option></select></label>}
+ {page==='workbench'&&<label>Simulation model<select value={settings.model} onChange={e=>set('model',e.target.value as Settings['model'])}>{simulationModels.map(m=><option key={m} value={m}>{m}</option>)}</select></label>}
  {page==='workbench'&&settings.model==='Heston'&&<label>Heston scheme
    <select value={settings.heston_scheme??'full_truncation'}
      onChange={e=>set('heston_scheme',e.target.value==='qe_m'?'qe_m':'full_truncation')}>
@@ -298,7 +344,7 @@ function App(){
      <option value="qe_m">QE-M</option>
    </select>
  </label>}
- {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}><option value="european">European</option><option value="american">American</option></select></label>}
+ {page==='pricing'&&<label>Exercise style<select value={settings.exercise_style??'european'} onChange={e=>set('exercise_style',e.target.value==='american'?'american':'european')}>{exerciseStyles.map(style=><option key={style} value={style}>{style==='american'?'American':'European'}</option>)}</select></label>}
  {['workbench','pricing','hedging','basket','asian','barrier','lookback'].includes(page)&&<label>{page==='pricing'||page==='basket'||page==='asian'||page==='barrier'||page==='lookback'?'Option type':'European option'}<select value={settings.call?'Call':'Put'} onChange={e=>{
    const call=e.target.value==='Call';
    setSettings(current=>{
@@ -405,7 +451,7 @@ function App(){
  </select></label>}
  {page==='calibration'&&<label>Calibration model<select value={sabr?'sabr':'heston'}
    onChange={e=>set('sabr_calibration',e.target.value==='sabr'?sabrDefaults:null)}>
-   <option value="heston">Heston</option><option value="sabr">SABR</option>
+   {calibrationModels.map(m=><option key={m} value={m.toLowerCase()}>{m}</option>)}
  </select></label>}
  {page==='calibration'&&!sabr&&<h3>Initial parameter guess</h3>}
  {sabr&&<fieldset><legend>SABR calibration inputs</legend>
@@ -476,7 +522,7 @@ function App(){
    <label>FFT model<select value={fft?.model??'off'} onChange={e=>{
      const model=e.target.value;
      set('fft',model==='BSM'||model==='Heston'||model==='Merton'?{model,points:fft?.points??8192,damping:fft?.damping??1.5}:null);
-   }}><option value="off">Off</option><option value="BSM">BSM</option><option value="Heston">Heston</option><option value="Merton">Merton</option></select></label>
+   }}><option value="off">Off</option>{fftModels.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
    {fft&&<>
      <label>FFT points<select value={fft.points} onChange={e=>set('fft',{...fft,points:+e.target.value})}>
        {[4096,8192,16384].map(n=><option key={n}>{n}</option>)}

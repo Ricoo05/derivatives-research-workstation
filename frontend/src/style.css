@@ -98,3 +98,17 @@ table.data-grid tbody tr.is-selected td{background:#213044;color:#f1f6fd}
 .dot.offline{background:#ca8d77}
 .cancel-btn{padding:2px 7px;height:19px;line-height:1;font-size:10px;background:#3a2325;border-color:#7d474b;color:#f3cfd1}
 .cancel-btn:hover:not(:disabled){background:#4d2d30;border-color:#a56267}
+
+.market-section{margin-bottom:10px}
+.market-panel{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.market-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.market-row label{display:flex;align-items:center;gap:8px;font-size:11px;color:#bac6d3}
+.market-row select{height:26px;padding:2px 8px;font-size:11px;max-width:100%}
+.market-meta{display:flex;flex-wrap:wrap;gap:12px;font:11px 'IBM Plex Mono',monospace;color:#a7b5c6;padding:6px 8px;background:#10141a;border:1px solid #2b3440;border-radius:3px}
+.market-import-form{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #2b3440}
+.market-import-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.market-import-grid label,.market-csv-label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#bac6d3}
+.market-import-grid input,.market-csv-label textarea{width:100%;padding:5px 8px;font:11px 'IBM Plex Mono',monospace;background:#0f1217;border:1px solid #35414f;color:#e6ecf4;border-radius:3px}
+.market-csv-file label{display:inline-flex;align-items:center;gap:8px;font-size:11px;color:#bac6d3}
+.market-import-actions{display:flex;justify-content:flex-start}
+.market-import-actions .primary{width:auto;padding:0 14px;height:28px;margin-top:0}
