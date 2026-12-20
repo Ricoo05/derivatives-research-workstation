@@ -17,7 +17,7 @@ For a short technical walkthrough, start with the [research report](research/rep
 
 **Release checks.** At `ac43697`, 317 native Linux tests passed with QuantLib required and 92% Python core statement coverage. On Windows, 296 portable tests passed with 21 live QuantLib skips. The five-size Edge suite exercised the local backend, experiment replay and export. [Test evidence and limitations](docs/validation.md#version-012)
 
-**Scope.** This version uses synthetic market snapshots, flat rates, continuous dividends and USD reporting. The 240-contract grid informed the resolution choice. On a separate [512-contract sample](docs/validation.md#unseen-parameter-combinations), maximum absolute error was USD 0.00402 at spot 100. Market-data import, multi-currency risk, curve construction, credit exposure and persistent job orchestration remain open. The local service assumes a trusted operator. See [security assumptions](SECURITY.md) and [validation limitations](docs/validation.md).
+**Scope.** This version uses synthetic market snapshots, flat rates, continuous dividends and USD reporting. The 240-contract grid informed the resolution choice. On a separate [512-contract sample](docs/validation.md#unseen-parameter-combinations), maximum absolute error was USD 0.00402 at spot 100. The API supports imported USD call chains and persistent background jobs. Parquet and other market data types, multi-currency risk, curve construction and credit exposure remain open. The local service assumes a trusted operator. See [security assumptions](SECURITY.md) and [validation limitations](docs/validation.md).
 
 ## Run locally
 
@@ -39,6 +39,12 @@ With Docker running Linux containers, run `docker compose up --build --wait` and
 Submit the same JSON body accepted by `POST /api/run` to `POST /api/jobs`. The service returns HTTP 202 with a job ID. Read the job with `GET /api/jobs/{id}` or subscribe to `GET /api/jobs/{id}/events` for status changes. A successful job includes the same payload as `/api/run`. Use `DELETE /api/jobs/{id}` to cancel pending or active work. Cancellation of active work may briefly report `cancelling` while the service stops the calculation process. A connected event stream ends on success, failure or cancellation.
 
 The service runs one background calculation at a time. `FINOS_JOB_LIMIT` caps active and pending jobs combined (default 8). A full queue returns HTTP 429. `FINOS_JOB_TIMEOUT` sets the execution limit in seconds (default 180). These limits apply to background jobs. The existing synchronous API and experiment history continue to work. The SQLite database stores queued jobs and completed outputs. Pending work resumes after restart. An interrupted calculation is recorded as failed because the original process cannot be resumed. Run one service process per database. The event stream reports lifecycle states. Individual numerical algorithms do not emit percentage estimates.
+
+## Calibrate from an imported option chain
+
+Call `POST /api/market-snapshots/import` with JSON containing `symbol` (uppercase), `source`, `as_of` (ISO 8601 with timezone), `spot`, `rate`, `dividend` and a `csv` string. Currency defaults to USD. The CSV header is `years,strike,call_price`. Supply one call price per strike and maturity, on a complete grid with at least two maturities and three strikes. All rates and yields are annual decimals. Missing values, duplicates and quotes outside individual European call bounds are rejected. Passing these bounds does not establish absence of arbitrage across quotes.
+
+The service labels the snapshot as imported user data and stores a version keyed by its normalized inputs. Reordering rows or specifying the same instant with a different UTC offset returns the same version. Changing quotes or provenance produces a new version. Use `GET /api/market-snapshots` to see the latest 100 versions by insertion order and `GET /api/market-snapshots/{id}` for the input chain. Submit `{"module":"calibration","market_snapshot_id":"csv-..."}` to the synchronous, background or experiment endpoint to fit Heston against the stored inputs. Use the existing synthetic snapshot by omitting the ID. Import and selection currently use the API.
 
 ## Examine a European option
 

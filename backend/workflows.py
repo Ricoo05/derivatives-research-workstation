@@ -242,7 +242,7 @@ def barrier_pricing(c):
     return dict(continuous=asdict(continuous), simulation=asdict(simulation), monitoring_times=times)
 
 
-def execute(module,c):
+def execute(module,c,market_snapshot=None):
     if module == 'lookback':
         return lookback_pricing(c)
     if module == "barrier":
@@ -271,11 +271,14 @@ def execute(module,c):
     if module=="calibration":
         if c.sabr_calibration is not None:
             return sabr_calibration(c.sabr_calibration)
-        data=snapshot()
-        base=data["settings"]
-        chain=data["chain"]
-        initial=(c.calibration_initial or c).heston
-        return calibrate(base["spot"],chain["strikes"],chain["tenors"],base["rate"],base["dividend"],chain["prices"],initial)
+        data = market_snapshot if market_snapshot is not None else snapshot()
+        base, chain = data["settings"], data["chain"]
+        initial = (c.calibration_initial or c).heston
+        result = calibrate(base["spot"], chain["strikes"], chain["tenors"], base["rate"],
+                           base["dividend"], chain["prices"], initial)
+        if market_snapshot is not None:
+            result.update(snapshot=data["id"], provenance=data["provenance"], symbol=data["symbol"])
+        return result
     if module == "risk" and c.multiasset_risk is not None:
         if c.risk_backtest is not None:
             raise ValueError("Select one risk study")

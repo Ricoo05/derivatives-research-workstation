@@ -6,10 +6,12 @@ from pathlib import Path
 from time import perf_counter
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from finos_core import ENGINE
 from .jobs import JobQueue, JobView, QueueFull, TERMINAL
+from .market_data import ChainImport, MAX_REQUEST_BYTES, build_snapshot, list_snapshots, load_snapshot, store_snapshot
 from .schemas import Run
 from .workflows import snapshot,execute
 
@@ -49,8 +51,9 @@ def health(): return dict(engine=ENGINE,version=app.version)
 @app.post("/api/run")
 def run(spec:Run):
     start=perf_counter()
+    market = load_market_or_404(spec.market_snapshot_id) if spec.market_snapshot_id is not None else None
     try:
-        result=execute(spec.module,spec.settings)
+        result=execute(spec.module,spec.settings,market)
         json.dumps(result,allow_nan=False)
     except (ValueError,OverflowError,ArithmeticError) as e:
         raise HTTPException(422,str(e)) from e
@@ -79,7 +82,48 @@ def run(spec:Run):
         engine = "SciPy finite differences"
         if spec.settings.american_mc is not None:
             engine = "SciPy PDE · NumPy Monte Carlo"
-    return dict(spec=spec.model_dump(),result=result,engine=engine,version=app.version,seconds=perf_counter()-start)
+    recorded_spec = spec.model_dump(exclude={"market_snapshot_id"} if market is None else None)
+    return dict(spec=recorded_spec,result=result,engine=engine,version=app.version,seconds=perf_counter()-start)
+
+def load_market_or_404(uid: str):
+    result = load_snapshot(database_path(), uid)
+    if result is None:
+        raise HTTPException(404, "Unknown imported market snapshot")
+    return result
+
+
+def import_market_snapshot(body):
+    try:
+        snapshot = build_snapshot(ChainImport.model_validate_json(body))
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_input=False, include_context=False, include_url=False)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    store_snapshot(database_path(), snapshot)
+    return snapshot
+
+
+@app.post("/api/market-snapshots/import", status_code=201, openapi_extra={
+    "requestBody": {"required": True, "content": {"application/json": {"schema": ChainImport.model_json_schema()}}}
+})
+async def import_market(request: Request):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            raise HTTPException(413, "Market snapshot request exceeds 64 KiB")
+        body.extend(chunk)
+    return await run_in_threadpool(import_market_snapshot, body)
+
+
+@app.get("/api/market-snapshots")
+def market_catalog():
+    return list_snapshots(database_path())
+
+
+@app.get("/api/market-snapshots/{uid}")
+def market_snapshot(uid: str):
+    return load_market_or_404(uid)
+
 
 def job_or_404(job: JobView | None):
     if job is None:

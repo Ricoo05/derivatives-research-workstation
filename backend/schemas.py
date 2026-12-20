@@ -1,5 +1,5 @@
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from finos_core.merton import MertonJumps
 
 class StrictModel(BaseModel):
@@ -164,3 +164,12 @@ Module=Literal["workbench","pricing","surface","calibration","risk","scenario","
 class Run(StrictModel):
     module:Module="workbench"
     settings:Settings=Field(default_factory=Settings)
+    market_snapshot_id: str | None = Field(None, pattern=r"^csv-[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def supports_imported_chain(self):
+        if self.market_snapshot_id is not None and (
+            self.module != "calibration" or self.settings.sabr_calibration is not None
+        ):
+            raise ValueError("Imported call chains support Heston calibration only")
+        return self
