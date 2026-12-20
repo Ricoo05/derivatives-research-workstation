@@ -59,13 +59,51 @@ def _forward_cf(z, t, params):
     return np.exp(kappa*theta/(xi*xi)*constant + variance_term*v0)
 
 
+# Bound on the discarded Fourier tail per unit of forward and strike notional.
+TAIL_TOLERANCE = 1e-10
+# Largest Gauss-Legendre rule the automatic range extension may use.
+MAX_ORDER = 1 << 15
+_DOUBLINGS = np.exp2(np.arange(40))
+
+
+def _extended_rule(order, cutoff, t, params):
+    """Double the integration range at fixed node density until the tail is negligible.
+
+    For decreasing |phi|, the integral of |phi(u)|/u over [c, inf) is at most
+    log(2) * sum_k |phi(c 2^k)|. Both the P1 and P2 integrands are bounded this way.
+    Where the default range already meets the bound the rule is unchanged.
+    """
+    edges = cutoff*_DOUBLINGS
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        magnitude = np.maximum(np.abs(_forward_cf(edges-1j, t, params)),
+                               np.abs(_forward_cf(edges.astype(complex), t, params)))
+    magnitude = np.where(np.isfinite(magnitude), magnitude, np.inf)
+    # tails[j] bounds the integral beyond the j-th doubled cutoff.
+    tails = np.log(2)*np.cumsum(magnitude[::-1])[::-1]/np.pi
+    for doubling, tail in enumerate(tails[:-1]):
+        if tail <= TAIL_TOLERANCE:
+            return order << doubling, cutoff*2**doubling, float(tail)
+        if order << (doubling+1) > MAX_ORDER:
+            break
+    raise ValueError("Heston characteristic function decays too slowly for Fourier inversion "
+                     "at this maturity and parameter set")
+
+
 def heston_calls(s,strikes,t,r,q,params,order=128,cutoff=180):
+    """Price European calls by Gauss-Legendre inversion of the Heston characteristic function.
+
+    order and cutoff are the minimum rule. At short maturities the characteristic
+    function decays slowly, so the range is doubled at the same node density until
+    the truncated tail is below TAIL_TOLERANCE. Prices outside the no-arbitrage
+    bounds raise ValueError instead of being returned.
+    """
     _validate_parameters(params)
     strikes=np.atleast_1d(strikes).astype(float)
     if (not np.isfinite([s,t,r,q,cutoff]).all() or min(s,t,cutoff)<=0
             or strikes.ndim!=1 or not strikes.size or not np.isfinite(strikes).all()
             or np.any(strikes<=0) or not isinstance(order,(int,np.integer)) or order<2):
         raise ValueError("Invalid Heston parameters")
+    order,cutoff,_=_extended_rule(int(order),float(cutoff),t,params)
     u,w=nodes(order,cutoff)
     forward=s*np.exp((r-q)*t)
     phase=np.exp(1j*np.outer(np.log(forward/strikes),u))/(1j*u)
@@ -74,6 +112,11 @@ def heston_calls(s,strikes,t,r,q,params,order=128,cutoff=180):
     calls=np.exp(-r*t)*(forward*p1-strikes*p2)
     if not np.isfinite(calls).all():
         raise ValueError("Heston transform exceeds numerical range")
+    prepaid=s*np.exp(-q*t)
+    discounted=strikes*np.exp(-r*t)
+    slack=1e-8*np.maximum(prepaid,discounted)
+    if np.any(calls<np.maximum(prepaid-discounted,0)-slack) or np.any(calls>prepaid+slack):
+        raise ValueError("Heston Fourier prices violate no-arbitrage bounds. Increase the quadrature order.")
     return calls
 
 def surface(s,strikes,tenors,r,q,params):
