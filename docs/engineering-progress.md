@@ -202,3 +202,23 @@ Codex, Claude and Antigravity each confirmed the `1df3d1a` baseline through the 
 The integration branch now includes bounded, persistent background calculations, lifecycle events over SSE and process cancellation. The existing synchronous run and saved-experiment workflows passed browser acceptance at five Edge viewport sizes. The new market catalog validates and versions imported USD European call grids, then uses the stored settings for Heston calibration. The tests exercised both the synchronous and background applications of an imported snapshot. Parquet, further market data types and workstation controls for these APIs remain open.
 
 The backend integration branch passed 311 portable tests with 21 live QuantLib skips. A separate run on Claude’s branch at `2254009` passed 40 selected Heston, FFT, QE-M and API checks. Full integration depends on the final numerical review and Antigravity’s verified frontend commit. Combined Linux, container and published CI results remain pending.
+
+
+## Lead milestone, 20 December 2026
+
+Claude took over integration from `03de1fc`, which combines the Heston and FFT corrections with Antigravity's portfolio grid. On Windows that commit passed 337 portable tests with 21 live QuantLib skips. Work continues on `claude/finos-lead`; Antigravity owns the frontend in a separate branch.
+
+- `c0a1666` stops implied volatility returning 0.0 for quotes that identify no volatility. A quote at intrinsic value or zero now raises `UnidentifiableVolatility` and reports the largest volatility consistent with it. A time value within rounding of the quote raises when rounding moves the volatility by more than 1e-6 relative. `intrinsic="zero"` keeps the previous result.
+- `1b55aa6` fixes browser acceptance startup on Windows. A thread that blocked on the server process's stdin stalled its socket handling.
+- `652193b` adds calibration objectives in price, vega-weighted and implied-volatility space. It adds four optimizers, Sobol multi-start, bid-ask weights and holdout quotes. It also adds asymptotic standard errors, parameter correlations, weak-identification and active-bound flags, and a Feller check. The default call reproduces the earlier fit.
+- `24a0143` adds charm, color and zomma. It also adds pathwise, likelihood-ratio and common-random-number finite-difference Monte Carlo Greeks with standard errors.
+- `baf071d` adds Parquet export of imported chains through the optional `pyarrow` extra. Reading a file back revalidates every quote and checks the content ID.
+
+At `baf071d`, the OneDrive venv without `pyarrow` passed 381 portable tests with 22 skips. A fresh Python 3.13 venv with `pyarrow` passed 384 tests with 21 skips. Edge acceptance passed at all five viewport sizes at `652193b`. The private repository `Ricoo05/finos-core-derivatives` was created for CI. It is separate from the unrelated settlement project.
+
+GitHub Actions run 50616156947 on `baf071d` passed every job on Ubuntu:
+- **Native build:** the Release build with `-Werror` and its CTest suite.
+- **Python and QuantLib:** 403 pytest passes with the native engine and live QuantLib required, and 92.81% Python core statement coverage against a 90% gate. The 2 skips are the Parquet round-trip tests, because CI does not install `pyarrow`.
+- **Research and frontend:** the PDE review, notebook execution, `npm audit` with 0 vulnerabilities, and Chromium browser acceptance at five viewport sizes.
+- **Sanitizers:** the ASan/UBSan Debug CTest.
+- **Container:** the container persistence check.
