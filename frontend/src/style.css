@@ -141,3 +141,6 @@ table.data-grid tbody tr.is-selected td{background:#213044;color:#f1f6fd}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 [data-reduced-motion=true] *,[data-reduced-motion=true] *::before,[data-reduced-motion=true] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+
+.cal-alert{padding:8px 12px;margin:10px 12px;border-left:2px solid #ca8d77;background:#392822;color:#f5d5c8;font-size:12px}
+.cal-warn{color:#dfb975;font-size:11px;margin:6px 14px}

@@ -453,6 +453,35 @@ def accept(page, url, screenshots):
     expect(page.locator(".metadata")).to_contain_text("Synthetic simulation data")
     status_syn_cal, _ = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
     assert status_syn_cal == 200
+    expect(page.get_by_role("heading", name="Parameter correlation matrix")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Std. error")).to_be_visible()
+
+    page.get_by_role("combobox", name="Objective").select_option("vega")
+    page.get_by_label("Multi-start count").fill("2")
+    page.get_by_label("Holdout every").fill("3")
+    status_ms_cal, ms_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_ms_cal == 200, ms_payload
+    ms_res = ms_payload["result"]
+    assert ms_res["objective"] == "vega" and len(ms_res["starts"]) == 2
+    assert ms_res["holdout_count"] == 24 and ms_res["out_of_sample_rmse"] < 1e-4
+    expect(page.get_by_role("heading", name="Per-start comparison")).to_be_visible()
+    capture(page, screenshots / "calibration-multi.png")
+
+    page.get_by_role("combobox", name="Optimizer").select_option("nelder_mead")
+    page.get_by_label("Multi-start count").fill("1")
+    page.get_by_label("Holdout every").fill("0")
+    page.get_by_label("Max evaluations").fill("20")
+    status_fail_cal, fail_payload = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_fail_cal == 200, fail_payload
+    assert fail_payload["result"]["success"] is False
+    expect(page.get_by_text("Solver failed", exact=True)).to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="Calibration did not converge cleanly:")).to_be_visible()
+
+    page.get_by_role("combobox", name="Objective").select_option("price")
+    page.get_by_role("combobox", name="Optimizer").select_option("trf")
+    page.get_by_label("Max evaluations").fill("150")
+    status_restored_cal, _ = run_calc(lambda: page.get_by_role("button", name="Fit Heston model").click(), "calibration")
+    assert status_restored_cal == 200
     capture(page, screenshots / "calibration.png")
 
     page.get_by_role("combobox", name="Calibration model").select_option("sabr")

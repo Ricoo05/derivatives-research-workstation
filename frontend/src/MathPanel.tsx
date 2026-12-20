@@ -160,7 +160,7 @@ function getMathSpec(module:Module,settings:Settings):MathSpec{
    boundaryConditions:'Prices clipped within 10^{-8} tolerance of European bounds or rejected; unidentifiable deep-ITM IV raises cleanly.',
    limitations:['Extreme short-maturity or extreme vol-of-vol regimes that fail quadrature convergence within 65,536 nodes raise explicitly.'],
    references:['Heston (1993); Lord & Kahl (2010), Complex logarithms in Heston-like models.'],
-   validationStatus:'Verified: matches QuantLib cached prices within 1e-8 and independent Riccati-COS reference to 2.5e-13 at t=0.02.',
+   validationStatus:'Verified: matches QuantLib cached prices within 1e-8 and independent Riccati-COS reference within 1e-10 USD at 1 day to 1 week.',
   };
  }
  if(module==='calibration'){

@@ -62,7 +62,7 @@ export function Views({bundle}:{bundle:Result}){
  if(mod==='surface'&&'model' in d&&d.model==='SSVI')return <SSVIView fit={d}/>;
  if(mod==='surface'){const s=d as Surface;const i=Math.max(0,s.tenors.indexOf(tenor));return <><Panel title="Implied volatility surface" tag="Drag to rotate" wide><SurfacePlot s={s} select={setTenor} height={355}/></Panel><Panel title="Smile cross-section"><label className="inline">Maturity <select value={s.tenors[i]} onChange={e=>setTenor(+e.target.value)}>{s.tenors.map(t=><option key={t} value={t}>{t} years</option>)}</select></label><Chart data={[line(s.strikes,s.vol[i].map(v=>100*v),'Implied vol')]} x="Strike · USD" y="Implied volatility · %"/></Panel><Panel title="Discrete arbitrage diagnostics" tag="sampled grid"><Table headers={['Check','Violations']} rows={Object.entries(s.violations).map(([k,v])=>[k,v===null?'Insufficient overlap':String(v)])}/></Panel><Panel wide title="Volatility grid" tag="annualized %"><Table headers={['Years',...s.strikes.map(k=>num(k,1))]} rows={s.vol.map((v,j)=>[s.tenors[j],...v.map(x=>100*x)])}/></Panel></>}
  if(mod==='calibration'&&'model' in d&&d.model==='SABR')return <SABRCalibrationView fit={d}/>;
- if(mod==='calibration'){const c=d as Calibration;return <><Panel wide title="Heston parameter fit" tag={(c.provenance?`${c.provenance} · ${c.symbol??c.snapshot??''} · `:'')+(c.success?'Solver converged':'Solver failed')}><p>{c.message}</p><Table headers={['Parameter','Estimate']} rows={['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'].map((n,i)=>[n,c.parameters[i]])}/></Panel><Panel title="Price residuals" tag="USD"><Chart data={[{type:'heatmap',z:c.residuals,colorscale:'RdBu'}]} x="Strike index" y="Tenor index"/></Panel><Panel title="Fit diagnostics"><Table headers={['Measure','Result']} rows={[[ 'Price RMSE',c.rmse.toExponential(3)],['Evaluations',String(c.evaluations)],['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],['Jacobian condition',c.condition??'Rank deficient'],['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable']]}/></Panel></>}
+ if(mod==='calibration')return <HestonCalibrationView c={d as Calibration}/>;
  if(mod==='scenario'&&'model' in d&&d.model==='Stress matrix')return <StressMatrixView report={d}/>;
  if(mod==='risk'&&'model' in d&&d.model==='Multi-asset risk')return <MultiAssetRiskView report={d}/>;
  if(mod==='risk'&&'model' in d&&d.model==='VaR backtest')return <RiskBacktestView study={d}/>;
@@ -511,6 +511,71 @@ function SSVIView({fit}:{fit:SSVIResult}){
        x="Log-forward moneyness" y="Maturity · years"/>
    </Panel>
  </>
+}
+function HestonCalibrationView({c}:{c:Calibration}){
+ const labels=['Mean reversion κ','Long-run variance θ','Vol of vol ξ','Correlation ρ','Initial variance v₀'];
+ const shortNames=c.parameter_names??['kappa','theta','xi','rho','v0'];
+ const weak=new Set(c.weakly_identified??[]);
+ const active=new Set(c.active_bounds??[]);
+ const hasWarnings=weak.size>0||active.size>0;
+ const tuple=(vals:number[])=>vals.map(v=>num(v,3)).join(', ');
+ return <>
+  <Panel wide title="Heston parameter fit" tag={(c.provenance?`${c.provenance} · ${c.symbol??c.snapshot??''} · `:'')+(c.success?'Solver converged':'Solver failed')}>
+   {!c.success&&<div role="alert" className="cal-alert">Calibration did not converge cleanly: {c.message}</div>}
+   {c.success&&<p>{c.message}</p>}
+   {hasWarnings&&<p className="cal-warn">
+    {weak.size>0&&<>Weakly identified: <code>{[...weak].join(', ')}</code>. </>}
+    {active.size>0&&<>Active bounds: <code>{[...active].join(', ')}</code>.</>}
+   </p>}
+   <Table
+    headers={['Parameter','Estimate','Std. error','Bounds','Status']}
+    rows={labels.map((label,i)=>{
+     const name=shortNames[i]??label;
+     const se=c.standard_errors?.[i];
+     const bounds=c.bounds?`[${num(c.bounds.lower[i],3)}, ${num(c.bounds.upper[i],3)}]`:'—';
+     const statusFlags=[weak.has(name)?'Weakly identified':'',active.has(name)?'Active bound':''].filter(Boolean);
+     return [label,c.parameters[i],se===null||se===undefined?'Unavailable':se.toExponential(3),bounds,statusFlags.join(' · ')||'Identified'];
+    })}
+   />
+  </Panel>
+  <Panel title="Price residuals" tag={`${c.objective??'price'} · in-sample ${c.rmse.toExponential(2)}${c.out_of_sample_rmse!=null?' · holdout '+c.out_of_sample_rmse.toExponential(2):''}`}>
+   <Chart data={[{type:'heatmap',z:c.residuals,colorscale:[[0,'#6599e4'],[.5,'#242a35'],[1,'#e3b46f']],zmid:0}]} x="Strike index" y="Tenor index"/>
+  </Panel>
+  <Panel title="Fit diagnostics" tag={`${c.method??'trf'} · ${c.objective??'price'}`}>
+   <Table headers={['Measure','Result']} rows={[
+    ['In-sample price RMSE',c.rmse.toExponential(3)],
+    ['Out-of-sample RMSE',c.out_of_sample_rmse!==null&&c.out_of_sample_rmse!==undefined?c.out_of_sample_rmse.toExponential(3):'No holdout'],
+    ['Objective RMSE',c.objective_rmse!==undefined?c.objective_rmse.toExponential(3):'—'],
+    ['Holdout quotes',String(c.holdout_count??0)],
+    ['Optimizer',c.method??'trf'],
+    ['Evaluations',String(c.evaluations)],
+    ['Iterations',c.iterations!==null&&c.iterations!==undefined?String(c.iterations):'—'],
+    ['Jacobian rank',c.rank===undefined?'Unavailable':String(c.rank)+' / 5'],
+    ['Jacobian condition',c.condition??'Rank deficient'],
+    ['Degrees of freedom',c.degrees_of_freedom!==undefined?String(c.degrees_of_freedom):'—'],
+    ['Feller (2κθ − ξ²)',c.feller?`${num(c.feller.value,4)} · ${c.feller.satisfied?'Satisfied':'Violated'}`:'Unavailable'],
+    ['Integration refinement (USD)',c.refinement_error?.toExponential(2)??'Unavailable'],
+   ]}/>
+  </Panel>
+  {c.correlation&&<Panel wide title="Parameter correlation matrix" tag="Asymptotic Hessian inverse">
+   <Table
+    headers={['Parameter',...shortNames]}
+    rows={c.correlation.map((row,i)=>[shortNames[i],...row.map(v=>v===null?'Unavailable':v)])}
+   />
+   <Chart data={[{type:'heatmap',x:shortNames,y:shortNames,z:c.correlation,zmin:-1,zmax:1,
+    colorscale:[[0,'#677bb5'],[.5,'#202831'],[1,'#77b39a']],showscale:false}]}
+    x="Parameter" y="Parameter" height={190}/>
+  </Panel>}
+  {c.starts&&c.starts.length>0&&<Panel wide title="Per-start comparison" tag={`${c.starts.length} ${c.starts.length===1?'start':'starts'}`}>
+   <Table
+    headers={['Start','Initial (κ, θ, ξ, ρ, v₀)','Fitted (κ, θ, ξ, ρ, v₀)','Cost','Evals','Status']}
+    rows={c.starts.map((attempt,idx)=>[
+     String(idx+1),tuple(attempt.start),tuple(attempt.parameters),attempt.cost.toExponential(3),
+     String(attempt.evaluations),attempt.success?'Converged':'Failed · '+attempt.message,
+    ])}
+   />
+  </Panel>}
+ </>;
 }
 function SABRCalibrationView({fit}:{fit:SABRCalibration}){
  const labels={alpha:'Volatility scale α',beta:'Elasticity β (fixed)',nu:'Vol of vol ν',rho:'Correlation ρ'};

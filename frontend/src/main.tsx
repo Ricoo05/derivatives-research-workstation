@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
+import {api,names,num,hestonSchemes,shouldUseJob,subscribeJob,TERMINAL_JOB_STATUSES,type CalibrationMethod,type CalibrationObjective,type HestonCalibrationSettings,type JobView,type MarketSnapshot,type MarketSnapshotSummary,type ModelCatalog,type Module,type HestonInitial,type AmericanMonteCarlo,type Settings,type Result} from './types';
 import {SobolInputs,sobolDefaults} from './SobolInputs';
 import {MonitoringInputs} from './MonitoringInputs';
 import {BasketInputs} from './BasketInputs';
@@ -62,6 +62,9 @@ const hedgeComparisonFields=[
  {key:'paths',label:'Comparison paths',min:128,max:16384},
 ] as const;
 const sabrDefaults={beta:.5,initial_atm_scale:.24,initial_nu:.35,initial_rho:-.25};
+const hestonCalibrationDefaults:HestonCalibrationSettings={objective:'price',method:'trf',starts:1,seed:0,holdout_every:0,max_evaluations:150};
+const objectiveLabels:Record<CalibrationObjective,string>={price:'Price',vega:'Vega-weighted',implied_vol:'Implied vol'};
+const methodLabels:Record<CalibrationMethod,string>={trf:'Trust region (TRF)',lm:'Levenberg–Marquardt',lbfgsb:'L-BFGS-B',nelder_mead:'Nelder–Mead'};
 const sabrFields=[
  {key:'beta',label:'Fixed beta β',min:0,max:1},
  {key:'initial_atm_scale',label:'Initial ATM scale',min:.000001,max:5},
@@ -351,6 +354,7 @@ function App(){
  const hedgeComparison=page==='hedging'?settings?.hedge_comparison:null;
  const ssvi=page==='surface'?settings?.ssvi_quotes:null;
  const sabr=page==='calibration'?settings?.sabr_calibration:null;
+ const hestonCal=page==='calibration'&&!sabr?(settings?.heston_calibration??hestonCalibrationDefaults):null;
  const americanMC=americanPricing?settings?.american_mc:null;
  const current=bundle?.spec.module===page?bundle:undefined;
  const snapshotId=current&&'snapshot' in current.result&&current.result.snapshot&&!(page==='calibration'&&!sabr&&!selectedSnapshotId)
@@ -383,6 +387,9 @@ function App(){
  const fftModels=models?.european_fft??['BSM','Heston','Merton'];
  const exerciseStyles=models?.exercise_styles??['european','american'];
  const calibrationModels=models?.calibration.map(item=>item.model)??['Heston','SABR'];
+ const hestonCatalog=models?.calibration.find(item=>item.model==='Heston');
+ const calibrationObjectives=(hestonCatalog?.objectives??['price','vega','implied_vol']) as CalibrationObjective[];
+ const calibrationMethods=(hestonCatalog?.optimizers??['trf','lm','lbfgsb','nelder_mead']) as CalibrationMethod[];
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
@@ -543,6 +550,29 @@ function App(){
    onChange={e=>set('sabr_calibration',e.target.value==='sabr'?sabrDefaults:null)}>
    {calibrationModels.map(m=><option key={m} value={m.toLowerCase()}>{m}</option>)}
  </select></label>}
+ {hestonCal&&<fieldset><legend>Optimizer &amp; validation</legend>
+   <label>Objective<select value={hestonCal.objective}
+     onChange={e=>set('heston_calibration',{...hestonCal,objective:e.target.value as CalibrationObjective})}>
+     {calibrationObjectives.map(obj=><option key={obj} value={obj}>{objectiveLabels[obj]??obj}</option>)}
+   </select></label>
+   <label>Optimizer<select value={hestonCal.method}
+     onChange={e=>set('heston_calibration',{...hestonCal,method:e.target.value as CalibrationMethod})}>
+     {calibrationMethods.map(m=><option key={m} value={m}>{methodLabels[m]??m}</option>)}
+   </select></label>
+   <label>Multi-start count<input type="number" required min="1" max="16" step="1"
+     value={Number.isFinite(hestonCal.starts)?hestonCal.starts:''}
+     onChange={e=>set('heston_calibration',{...hestonCal,starts:e.target.valueAsNumber})}/></label>
+   <label>Start seed<input type="number" required min="0" max="2147483647" step="1"
+     value={Number.isFinite(hestonCal.seed)?hestonCal.seed:''}
+     onChange={e=>set('heston_calibration',{...hestonCal,seed:e.target.valueAsNumber})}/></label>
+   <label>Holdout every<input type="number" required min="0" max="10" step="1"
+     value={Number.isFinite(hestonCal.holdout_every)?hestonCal.holdout_every:''}
+     onChange={e=>set('heston_calibration',{...hestonCal,holdout_every:e.target.valueAsNumber})}/></label>
+   <label>Max evaluations<input type="number" required min="20" max="2000" step="1"
+     value={Number.isFinite(hestonCal.max_evaluations)?hestonCal.max_evaluations:''}
+     onChange={e=>set('heston_calibration',{...hestonCal,max_evaluations:e.target.valueAsNumber})}/></label>
+   {(hestonCal.method==='lbfgsb'||hestonCal.method==='nelder_mead')&&hestonCal.max_evaluations<600&&<small>L-BFGS-B and Nelder–Mead typically require ≥ 600 evaluations.</small>}
+ </fieldset>}
  {page==='calibration'&&!sabr&&<h3>Initial parameter guess</h3>}
  {sabr&&<fieldset><legend>SABR calibration inputs</legend>
    {sabrFields.map(({key,label,min,max})=><label key={key}>{label}<input

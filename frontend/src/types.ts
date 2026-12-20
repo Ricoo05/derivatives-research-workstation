@@ -66,6 +66,16 @@ export interface BarrierResult {
  monitoring_times:number[]|null;
 }
 export interface SABRCalibrationSettings {beta:number;initial_atm_scale:number;initial_nu:number;initial_rho:number}
+export type CalibrationObjective='price'|'vega'|'implied_vol';
+export type CalibrationMethod='trf'|'lm'|'lbfgsb'|'nelder_mead';
+export interface HestonCalibrationSettings{
+ objective:CalibrationObjective;
+ method:CalibrationMethod;
+ starts:number;
+ seed:number;
+ holdout_every:number;
+ max_evaluations:number;
+}
 export interface SABRParameters {alpha:number;beta:number;nu:number;rho:number}
 export interface SABRCalibration {
  model:'SABR';snapshot:string;forward:number;maturity:number;strikes:number[];observed_volatilities:number[];
@@ -122,7 +132,7 @@ export interface MultiAssetRiskResult {
  rows:(MultiAssetPosition&ComponentRisk&{delta:number;vega:number})[];
  assets:(ComponentRisk&{name:string;gross_npv_share:number|null;delta_dollars:number})[];
 }
-export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
+export interface Settings {multiasset_risk?:MultiAssetRiskSettings|null;stress_matrix?:StressCase[]|null;risk_backtest?:RiskBacktestSettings|null;greek_hedge?:GreekHedgeSettings|null;hedge_comparison?:HedgeComparisonSettings|null;ssvi_quotes?:'reference'|'distorted'|null;sabr_calibration?:SABRCalibrationSettings|null;heston_calibration?:HestonCalibrationSettings|null;lookback?:LookbackSettings;barrier?:BarrierSettings;sobol?:SobolSettings|null;asian?:AsianSettings;basket?:BasketSettings;fft?:FFTSettings|null;american_mc?:AmericanMonteCarlo|null;calibration_initial?:HestonInitial|null;exercise_style?:'european'|'american';snapshot:string;model:'Heston'|'GBM'|'Merton';jump_intensity?:number;mean_log_jump?:number;jump_vol?:number;heston_scheme?:HestonScheme;spot:number;strike:number;years:number;rate:number;dividend:number;vol:number;call:boolean;kappa:number;theta:number;xi:number;rho:number;v0:number;seed:number;steps:number;paths:number;confidence:number;days:number;physical_vol:number;shock:number;vol_shock:number;costs:number;positions:Position[]}
 export interface Surface {strikes:number[];tenors:number[];vol:number[][];prices:number[][];violations:Record<string,number|null>}
 export interface Estimate {paths:number;value:number;se:number;expected_positive_pairs:number;low:number|null;high:number|null}
 export interface Pricing {sobol?:SobolResult;fft?:FFTComparison;analytical:number;pde:number;pde_grid:{n:number;steps:number};mc:Estimate;convergence:Estimate[];spots:number[];curve:number[];payoff:number[];greeks:Record<string,number>}
@@ -136,7 +146,24 @@ export interface AmericanPricing {
  grid_refinement:{spatial_intervals:number;time_steps:number;value:number}[];
 }
 export interface Workbench {simulation_scheme?:HestonScheme|'exact';times:number[];paths:number[][];variance:number[][];terminal:number[];mean:number[];quantiles:number[][];surface:Surface;pricing:Pricing}
-export interface Calibration {parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][];snapshot?:string;provenance?:string;symbol?:string}
+export interface CalibrationAttempt{
+ start:number[];
+ parameters:number[];
+ cost:number;
+ success:boolean;
+ message:string;
+ evaluations:number;
+ iterations:number|null;
+}
+export interface Calibration {
+ parameters:number[];success:boolean;message:string;rmse:number;evaluations:number;condition:number|null;rank:number;refinement_error:number;residuals:number[][];
+ snapshot?:string;provenance?:string;symbol?:string;
+ parameter_names?:string[];objective?:CalibrationObjective;method?:CalibrationMethod;termination?:string;
+ iterations?:number|null;starts?:CalibrationAttempt[]|null;objective_rmse?:number;out_of_sample_rmse?:number|null;
+ holdout_count?:number;standard_errors?:number[]|null;correlation?:(number|null)[][]|null;
+ weakly_identified?:string[];active_bounds?:string[];degrees_of_freedom?:number;
+ feller?:{value:number;satisfied:boolean};bounds?:{lower:number[];upper:number[]};
+}
 export interface Risk {rows:(Position & {unit:number;value:number;delta:number;gamma:number;vega:number})[];npv:number;delta:number;var:number;es:number;losses:number[];impact:number[];scenario_pnl:number;approximation:number;delta_normal_var:number}
 interface HedgeMetrics {
  errors:number[];mean:number;rms:number;gross_rms:number;mean_cost:number;mean_financed_cost:number;
