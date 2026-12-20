@@ -241,6 +241,35 @@ export interface BondRequest{maturity:number;coupon:number;frequency:RatesFreque
 export interface SwapRequest{maturity:number;fixed_rate:number;frequency:RatesFrequency;notional:number;payer:boolean}
 export interface CapRequest{maturity:number;strike:number;vol:number;model:'black'|'normal';frequency:RatesFrequency;notional:number}
 export interface CurveRequest{quotes:RateQuote[];bond?:BondRequest;swap?:SwapRequest;cap?:CapRequest}
+export type FXConvention='spot'|'forward'|'premium_adjusted_spot'|'premium_adjusted_forward';
+export interface FXRequest{
+ spot:number;
+ years:number;
+ rate_domestic:number;
+ rate_foreign:number;
+ vol:number;
+ strike:number;
+ call:boolean;
+ convention:FXConvention;
+}
+export interface FXStrikesFromDelta{
+ call_25:number|null;
+ put_25:number|null;
+ call_10:number|null;
+ put_10:number|null;
+ unavailable?:Record<string,string>;
+}
+export interface FXResult{
+ forward:number;
+ price:number;
+ deltas:Record<FXConvention,number>;
+ delta:number;
+ convention:string;
+ strikes_from_delta:Record<string,FXStrikesFromDelta>;
+ atm:{forward:number;delta_neutral:number;delta_neutral_premium_adjusted:number};
+ price_units:string;
+ limitations:string;
+}
 export interface KeyRateDV01{maturity:number;kind:string;dv01:number}
 export interface CurveResult{
  nodes:{maturity:number;discount:number;zero:number}[];

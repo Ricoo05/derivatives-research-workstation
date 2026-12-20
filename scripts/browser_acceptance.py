@@ -954,6 +954,27 @@ def accept(page, url, screenshots):
     assert rates_normal.value.status == 200
     expect(page.get_by_role("alert")).to_have_count(0)
 
+    with page.expect_response(lambda r: r.url.endswith("/api/fx/options") and r.request.method == "POST") as fx_init:
+        page.get_by_role("navigation").get_by_role("button", name="FX options & deltas", exact=True).click()
+    assert fx_init.value.status == 200, fx_init.value.text()
+    expect(page.get_by_role("heading", name="Garman–Kohlhagen valuation & delta conventions")).to_be_visible()
+    expect(page.get_by_role("heading", name="Strikes from delta")).to_be_visible()
+    expect(page.get_by_role("heading", name="At-the-money strikes")).to_be_visible()
+    expect(page.get_by_role("heading", name="Delta vs strike conventions")).to_be_visible()
+    expect(page.locator("section", has=page.get_by_role("heading", name="Strikes from delta"))).to_contain_text("Premium-adjusted forward")
+    expect(page.locator("section", has=page.get_by_role("heading", name="Delta vs strike conventions")).locator(".js-plotly-plot")).to_be_visible(timeout=15000)
+    page.get_by_role("combobox", name="Delta convention").select_option("premium_adjusted_spot")
+    page.get_by_label("FX volatility").fill("0.20")
+    with page.expect_response(lambda r: r.url.endswith("/api/fx/options") and r.request.method == "POST") as fx_update:
+        page.get_by_role("button", name="Price FX option").click()
+    assert fx_update.value.status == 200
+    expect(page.locator("section", has=page.get_by_role("heading", name="Garman–Kohlhagen valuation & delta conventions"))).to_contain_text("Selected delta (Premium-adjusted spot)")
+    capture(page, screenshots / "fx.png")
+    for width, height in ((1920, 1080), (1440, 900), (1366, 768), (820, 1180), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=5000)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
     find_btn = page.get_by_role("button", name="Find workspace Ctrl K")
     find_btn.focus()
     page.keyboard.press("Control+k")

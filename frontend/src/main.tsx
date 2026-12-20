@@ -9,15 +9,16 @@ import {MathPanel} from './MathPanel';
 import {ErrorBoundary} from './ErrorBoundary';
 import {Views,Panel} from './views';
 import {RatesView} from './RatesView';
+import {FXView} from './FXView';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import './style.css';
 
-type Page=Module|'rates'|'experiments'|'benchmarks'|'methods';
-const titles={...names,rates:'Rates & fixed income',experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
+type Page=Module|'rates'|'fx'|'experiments'|'benchmarks'|'methods';
+const titles={...names,rates:'Rates & fixed income',fx:'FX options & deltas',experiments:'Research experiments',benchmarks:'Performance benchmarks',methods:'Mathematical documentation'};
 const pageKeys=Object.keys(titles) as Page[];
-const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','⌒','▤','▥','§'];
+const letters=['⌁','▥','▦','≋','Σ','◇','↘','⊞','∿','┤','⌃','⌒','⇄','▤','▥','§'];
 const stressMatrixDefaults=[
  {name:'Equity selloff',spot_pct:-12,vol_points:8,rate_bps:-75},
  {name:'Rate repricing',spot_pct:-4,vol_points:3,rate_bps:125},
@@ -123,7 +124,7 @@ function App(){
  const paletteBtnRef=useRef<HTMLButtonElement>(null);
  activeJobRef.current=activeJob;
  const modulePage=page in names;
- const inspectorPage=modulePage||page==='rates';
+ const inspectorPage=modulePage||page==='rates'||page==='fx';
  const americanPricing=page==='pricing' && settings?.exercise_style==='american';
 
  function cleanupInFlight(cancelJobRemote:boolean){
@@ -395,6 +396,7 @@ function App(){
  const calibrationObjectives=(hestonCatalog?.objectives??['price','vega','implied_vol']) as CalibrationObjective[];
  const calibrationMethods=(hestonCatalog?.optimizers??['trf','lm','lbfgsb','nelder_mead']) as CalibrationMethod[];
  const ratesCatalog=models?.extensions?.find(item=>item.name==='rates');
+ const fxCatalog=models?.extensions?.find(item=>item.name==='fx');
  const groups=pageKeys.filter(p=>titles[p].toLowerCase().includes(query.toLowerCase()));
  return <div className={page==='workbench'?'app terminal':'app'} data-reduced-motion={reducedMotion?'true':'false'}><a className="skip-link" href="#main-workspace">Skip to workspace</a><header className="command"><div className="brand"><i className="mark">∿</i> FINOS <b>CORE</b></div><span className="divider"/><div className="spacer"/><span className="context">{page==='workbench'?'RESEARCH / 01':titles[page]}</span><div className={busy?'job-pill running':'job-pill idle'} role="status" aria-live="polite"><span className={busy?'dot running':'dot'}/><span>{activeJob?`${names[activeJob.module]} · ${activeJob.status}`:busy?`${modulePage?names[page as Module]:titles[page]} · running`:'Ready'}</span>{busy&&<button type="button" className="cancel-btn" onClick={()=>void cancelCalculation()} disabled={activeJob?.status==='cancelling'} aria-label="Cancel calculation">{activeJob?.status==='cancelling'?'Cancelling…':'Cancel'}</button>}</div><button ref={paletteBtnRef} onClick={openPalette}>Find workspace <kbd>Ctrl K</kbd></button><button onClick={()=>saveLayout()}>Save layout</button></header>
  <div className="shell"><nav aria-label="Workspaces">{pageKeys.map((p,i)=><button key={p} aria-label={titles[p]} title={titles[p]} aria-current={p===page?'page':undefined} onClick={()=>nav(p)}>{letters[i]}</button>)}</nav>
@@ -411,6 +413,15 @@ function App(){
   instruments={ratesCatalog?.instruments}
   analytics={ratesCatalog?.analytics}
   capModels={ratesCatalog?.cap_models}
+ /></ErrorBoundary>}
+ {page==='fx'&&<ErrorBoundary onReset={()=>setPage('workbench')}><FXView
+  inspector={inspector}
+  wide={wide}
+  setWide={setWide}
+  startSplitResize={startSplitResize}
+  onError={setError}
+  onBusy={setBusy}
+  conventions={fxCatalog?.conventions}
  /></ErrorBoundary>}
  {modulePage&&<div className="workspace" style={{'--inspector':inspector?wide+'px':'0px'} as React.CSSProperties}><article>
  {page==='calibration'&&!sabr&&<div className="panels market-section"><Panel wide title="Market snapshot & CSV import" tag={selectedSnapshotDetail?selectedSnapshotDetail.provenance:'Synthetic simulation data'}>
