@@ -193,3 +193,12 @@ Resumed from `76b3786`. Linux verified the archived `c684f47` build with 300 pyt
 ### Paused checkpoint, 13 December 2026
 
 Application revision `ac43697` and CI configuration `a616ffd` are saved. The reviewed 0.1.2 report and validation notes include the independent 512-contract sample. The Linux validation chat was stopped on request after reporting 317 native passes. Final Linux browser acceptance and the Linux mesh-study log remain unconfirmed. On resume, inspect existing logs under `work/ac43697/logs` in that validation workspace before repeating checks. No GitHub repository was created or pushed. Keep the unrelated settlement project separate.
+
+
+## Collaborative backend milestone
+
+Codex, Claude and Antigravity each confirmed the `1df3d1a` baseline through the Nexus mailbox. Claude reproduced a short-maturity Fourier pricing defect and has a numerical patch in review. Antigravity matched the existing workbench styling to the two references and is implementing portfolio grid controls in its own branch.
+
+The integration branch now includes bounded, persistent background calculations, lifecycle events over SSE and process cancellation. The existing synchronous run and saved-experiment workflows passed browser acceptance at five Edge viewport sizes. The new market catalog validates and versions imported USD European call grids, then uses the stored settings for Heston calibration. The tests exercised both the synchronous and background applications of an imported snapshot. Parquet, further market data types and workstation controls for these APIs remain open.
+
+The portable suite before model discovery passed 310 tests with 21 live QuantLib skips. The model discovery contract test passed separately. Final combined Linux, container and published CI results remain pending.
