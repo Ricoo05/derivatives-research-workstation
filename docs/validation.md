@@ -2,6 +2,16 @@
 
 The Windows checkpoint used Python 3.13.2, NumPy 2.5.5, and Microsoft Edge 158.0.4370.61. The native C++20 library, CTest executable and Python extension built with MSVC 19.44. Windows Application Control blocked the test executable, the Python extension and QuantLib. The backend used its explicitly selected NumPy implementation for the measurements below.
 
+## Current main
+
+At `310050a`, the Python and API suite was run on Linux with Python 3.13.18, QuantLib 1.44 and one BLAS/OpenMP thread. It used the native engine with `DERIVWS_REQUIRE_QUANTLIB=1`.
+
+| Check | Observed result |
+| --- | --- |
+| Linux native Python and API suite, QuantLib required | 533 passed, no skips, 94% Python core statement coverage |
+
+This run covered pytest only. Windows, CTest, sanitizer and browser results below belong to their own revisions.
+
 ## Version 0.1.2
 
 The application under test was `ac4369774d7838d81f1d36888cbe3714b296795f`. The Linux runner compared package and C++ sources with `92e9a69` before reusing that wheel. The later revision changed the workstation grid policy and added a regression case and a study. The tables and figures from older checkpoints below retain their original dates or revisions.
